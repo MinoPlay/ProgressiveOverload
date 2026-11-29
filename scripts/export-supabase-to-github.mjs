@@ -34,7 +34,7 @@ try {
         source: `${repository}:${branch}`,
         summary: {}
     });
-    const rows = await loadSupabaseRows(client, userId);
+    const rows = await loadSupabaseRows(client, userId, { includeAscend: true });
     const snapshot = mapSupabaseRowsToSnapshot(rows);
     validateSnapshot(snapshot);
     if (snapshot.exercises.length === 0) {

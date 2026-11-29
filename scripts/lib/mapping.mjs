@@ -73,8 +73,20 @@ function mapTemplateToRow(template, userId) {
     };
 }
 
+function mapAscendRows(rows, keyFields) {
+    return rows
+        .map(({ user_id, ...row }) => row)
+        .sort((left, right) => {
+            for (const field of keyFields) {
+                const comparison = String(left[field]).localeCompare(String(right[field]));
+                if (comparison !== 0) return comparison;
+            }
+            return 0;
+        });
+}
+
 export function mapSnapshotToRows(snapshot, userId) {
-    return {
+    const rows = {
         userSettings: [{
             user_id: userId,
             settings: snapshot.settings || {},
@@ -84,10 +96,23 @@ export function mapSnapshotToRows(snapshot, userId) {
         workouts: snapshot.workouts.map(workout => mapWorkoutToRow(workout, userId)),
         sessionTemplates: snapshot.sessionTemplates.map(template => mapTemplateToRow(template, userId))
     };
+    if (snapshot.ascendProgression) {
+        const mapOwnedRows = records => records.map(record => ({
+            ...record,
+            user_id: userId
+        }));
+        rows.ascendProgression = {
+            sessions: mapOwnedRows(snapshot.ascendProgression.sessions),
+            sessionGoals: mapOwnedRows(snapshot.ascendProgression.sessionGoals),
+            xpEvents: mapOwnedRows(snapshot.ascendProgression.xpEvents),
+            achievements: mapOwnedRows(snapshot.ascendProgression.achievements)
+        };
+    }
+    return rows;
 }
 
 export function mapSupabaseRowsToSnapshot(rows) {
-    return {
+    const snapshot = {
         settings: rows.userSettings[0]?.settings ?? null,
         exercises: rows.exercises.map(row => withExtraFields(row.extra_fields, {
             id: row.id,
@@ -118,4 +143,26 @@ export function mapSupabaseRowsToSnapshot(rows) {
             rows: row.rows
         }))
     };
+
+    const progressionTables = [
+        rows.ascendSessions,
+        rows.ascendSessionGoals,
+        rows.ascendXpEvents,
+        rows.ascendAchievements
+    ];
+    if (progressionTables.some(Array.isArray) && !progressionTables.every(Array.isArray)) {
+        throw new Error('Incomplete Ascend backup rows');
+    }
+    if (progressionTables.every(Array.isArray)) {
+        snapshot.ascendProgression = {
+            sessions: mapAscendRows(rows.ascendSessions, ['id']),
+            sessionGoals: mapAscendRows(
+                rows.ascendSessionGoals,
+                ['session_id', 'exercise_id']
+            ),
+            xpEvents: mapAscendRows(rows.ascendXpEvents, ['event_key']),
+            achievements: mapAscendRows(rows.ascendAchievements, ['achievement_key'])
+        };
+    }
+    return snapshot;
 }

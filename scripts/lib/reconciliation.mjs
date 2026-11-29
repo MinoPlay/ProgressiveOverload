@@ -36,7 +36,7 @@ export function assertSafeForwardSync(sourceRows, existingRows) {
 }
 
 export function buildReconciliationPlan(sourceRows, existingRows) {
-    return {
+    const plan = {
         userSettings: reconcileRows(
             sourceRows.userSettings,
             existingRows.userSettings,
@@ -58,4 +58,27 @@ export function buildReconciliationPlan(sourceRows, existingRows) {
             { validated: true }
         )
     };
+    if (sourceRows.ascendProgression) {
+        plan.ascendSessions = {
+            upserts: sourceRows.ascendProgression.sessions,
+            deletes: [],
+            unchanged: []
+        };
+        plan.ascendSessionGoals = {
+            upserts: sourceRows.ascendProgression.sessionGoals,
+            deletes: [],
+            unchanged: []
+        };
+        plan.ascendXpEvents = {
+            upserts: sourceRows.ascendProgression.xpEvents,
+            deletes: [],
+            unchanged: []
+        };
+        plan.ascendAchievements = {
+            upserts: sourceRows.ascendProgression.achievements,
+            deletes: [],
+            unchanged: []
+        };
+    }
+    return plan;
 }

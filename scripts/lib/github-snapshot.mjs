@@ -70,7 +70,11 @@ export async function loadGitHubSnapshot({
     const entries = await client.list(directory);
     const names = new Set(entries.filter(entry => entry.type === 'file').map(entry => entry.name));
     const requiredFiles = ['exercises.json'];
-    const optionalFiles = ['session-templates.json', 'user-settings.json'];
+    const optionalFiles = [
+        'session-templates.json',
+        'user-settings.json',
+        'ascend-progress.json'
+    ];
     const workoutFiles = [...names].filter(name => workoutFilePattern.test(name)).sort();
     const filesToLoad = [
         ...requiredFiles,

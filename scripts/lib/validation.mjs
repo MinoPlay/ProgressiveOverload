@@ -46,6 +46,73 @@ function collectTemplateExerciseReferences(value, references) {
     Object.values(value).forEach(item => collectTemplateExerciseReferences(item, references));
 }
 
+function validateAscendProgression(progression, exerciseIds, errors) {
+    if (!progression || typeof progression !== 'object' || Array.isArray(progression)) {
+        errors.push('ascendProgression must be an object');
+        return;
+    }
+
+    const collections = [
+        ['sessions', 'id'],
+        ['sessionGoals', null],
+        ['xpEvents', 'event_key'],
+        ['achievements', 'achievement_key']
+    ];
+    for (const [name] of collections) {
+        if (!Array.isArray(progression[name])) {
+            errors.push(`ascendProgression.${name} must be an array`);
+        }
+    }
+    if (collections.some(([name]) => !Array.isArray(progression[name]))) return;
+
+    const sessions = new Set();
+    for (const [index, session] of progression.sessions.entries()) {
+        if (!session || typeof session.id !== 'string' || !session.id.trim()) {
+            errors.push(`ascendProgression.sessions[${index}] must have a non-empty ID`);
+        } else if (sessions.has(session.id)) {
+            errors.push(`Duplicate Ascend session ID: ${session.id}`);
+        } else {
+            sessions.add(session.id);
+        }
+        if (!datePattern.test(session?.workout_date || '')) {
+            errors.push(`ascendProgression.sessions[${index}] has an invalid workout_date`);
+        }
+    }
+
+    const goalKeys = new Set();
+    for (const [index, goal] of progression.sessionGoals.entries()) {
+        const key = `${goal?.session_id}:${goal?.exercise_id}`;
+        if (!goal?.session_id || !goal?.exercise_id || goalKeys.has(key)) {
+            errors.push(`ascendProgression.sessionGoals[${index}] has an invalid or duplicate key`);
+        }
+        goalKeys.add(key);
+        if (!sessions.has(goal?.session_id)) {
+            errors.push(`ascendProgression.sessionGoals[${index}] references an unknown session`);
+        }
+        if (!exerciseIds.has(goal?.exercise_id)) {
+            errors.push(`ascendProgression.sessionGoals[${index}] references an unknown exercise`);
+        }
+    }
+
+    for (const [name, keyField] of [
+        ['xpEvents', 'event_key'],
+        ['achievements', 'achievement_key']
+    ]) {
+        const keys = new Set();
+        for (const [index, record] of progression[name].entries()) {
+            if (typeof record?.[keyField] !== 'string' || !record[keyField].trim() ||
+                keys.has(record[keyField])) {
+                errors.push(`ascendProgression.${name}[${index}] has an invalid or duplicate key`);
+            }
+            keys.add(record?.[keyField]);
+            const dateField = name === 'xpEvents' ? 'workout_date' : 'earned_date';
+            if (!datePattern.test(record?.[dateField] || '')) {
+                errors.push(`ascendProgression.${name}[${index}] has an invalid ${dateField}`);
+            }
+        }
+    }
+}
+
 export function validateSnapshot(snapshot) {
     const errors = [];
 
@@ -123,6 +190,10 @@ export function validateSnapshot(snapshot) {
                 errors.push(`Session template ${template.id} references unknown exercise: ${exerciseId}`);
             }
         }
+    }
+
+    if (snapshot.ascendProgression !== undefined) {
+        validateAscendProgression(snapshot.ascendProgression, exerciseIds, errors);
     }
 
     if (errors.length > 0) {

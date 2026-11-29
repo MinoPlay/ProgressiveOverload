@@ -10,6 +10,16 @@ function compareWorkouts(left, right) {
         compareIds(left, right);
 }
 
+function compareFields(fields) {
+    return (left, right) => {
+        for (const field of fields) {
+            const comparison = String(left[field]).localeCompare(String(right[field]));
+            if (comparison !== 0) return comparison;
+        }
+        return 0;
+    };
+}
+
 function canonicalize(value) {
     if (Array.isArray(value)) {
         return value.map(canonicalize);
@@ -61,12 +71,24 @@ export function parseSnapshotFiles(files) {
             return monthWorkouts;
         });
 
-    return {
+    const snapshot = {
         settings: parseOptional('user-settings.json', 'settings', null),
         exercises: parseOptional('exercises.json', 'exercises', []),
         workouts,
         sessionTemplates: parseOptional('session-templates.json', 'templates', [])
     };
+    const progressionContent = readFile(files, 'ascend-progress.json');
+    if (progressionContent !== undefined) {
+        const progression = JSON.parse(progressionContent);
+        const collections = [
+            'sessions', 'sessionGoals', 'xpEvents', 'achievements'
+        ];
+        if (!progression || collections.some(key => !Array.isArray(progression[key]))) {
+            throw new Error('ascend-progress.json must contain all Ascend record arrays');
+        }
+        snapshot.ascendProgression = progression;
+    }
+    return snapshot;
 }
 
 export function serializeSnapshotFiles(snapshot) {
@@ -106,6 +128,20 @@ export function serializeSnapshotFiles(snapshot) {
     }
     for (const [month, workouts] of [...workoutsByMonth.entries()].sort()) {
         files.set(`workouts-${month}.json`, jsonFile({ workouts }));
+    }
+
+    if (snapshot.ascendProgression) {
+        const progression = snapshot.ascendProgression;
+        files.set('ascend-progress.json', jsonFile({
+            sessions: [...progression.sessions].sort(compareFields(['id'])),
+            sessionGoals: [...progression.sessionGoals].sort(
+                compareFields(['session_id', 'exercise_id'])
+            ),
+            xpEvents: [...progression.xpEvents].sort(compareFields(['event_key'])),
+            achievements: [...progression.achievements].sort(
+                compareFields(['achievement_key'])
+            )
+        }));
     }
 
     return new Map([...files.entries()].sort(([left], [right]) => left.localeCompare(right)));

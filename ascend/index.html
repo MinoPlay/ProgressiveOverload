@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#101c30">
+    <meta name="description" content="Volume-first training, built around your own progress.">
+    <title>Ascend — Training System</title>
+    <link rel="icon" href="assets/sigil.svg" type="image/svg+xml">
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="css/app.css">
+    <script src="../js/deploy-env.js"></script>
+</head>
+<body>
+    <div class="app-frame">
+        <section id="auth-view" class="auth-view" aria-labelledby="auth-title" hidden>
+            <a class="brand-lockup" href="./" aria-label="Ascend home">
+                <span class="brand-sigil" aria-hidden="true"><span>A</span></span>
+                <span><strong>ASCEND</strong><small>PERSONAL TRAINING SYSTEM</small></span>
+            </a>
+            <div class="auth-panel system-panel">
+                <p class="eyebrow">SYSTEM ACCESS</p>
+                <h1 id="auth-title">Your next level<br><em>starts here.</em></h1>
+                <p class="muted">Sign in with the account you already use for Progressive Overload. Your workouts stay shared between both apps.</p>
+                <form id="sign-in-form">
+                    <label for="email">Email address</label>
+                    <input id="email" name="email" type="email" autocomplete="email" required placeholder="you@example.com">
+                    <button class="button button-primary" type="submit">Send sign-in link <span aria-hidden="true">↗</span></button>
+                </form>
+                <p id="auth-message" class="status-message" role="status" aria-live="polite"></p>
+            </div>
+            <p class="auth-footnote">One account. One workout history. No lost levels.</p>
+        </section>
+
+        <section id="loading-view" class="loading-view" role="status" aria-live="polite">
+            <span class="loading-mark" aria-hidden="true">A</span>
+            <p>Connecting to your system</p>
+        </section>
+
+        <div id="app-view" class="app-view" hidden>
+            <header class="topbar">
+                <a class="brand-lockup" href="./" aria-label="Ascend home">
+                    <span class="brand-sigil" aria-hidden="true"><span>A</span></span>
+                    <span><strong>ASCEND</strong><small>PERSONAL TRAINING SYSTEM</small></span>
+                </a>
+                <div class="account-control">
+                    <span class="online-mark" aria-hidden="true"></span>
+                    <span id="account-email" class="account-email"></span>
+                    <button id="sign-out" class="icon-button" type="button" aria-label="Sign out" title="Sign out">↗</button>
+                </div>
+            </header>
+
+            <div class="system-ribbon">
+                <span class="ribbon-mark" aria-hidden="true">◇</span>
+                <span>TRAINING SYSTEM</span>
+                <span id="connection-state" class="ribbon-state">SYNCED</span>
+            </div>
+
+            <main id="main-content" class="main-content">
+                <section id="training-view" class="screen" aria-labelledby="training-title">
+                    <h1 id="training-title">Training</h1>
+                    <p class="muted">Loading your training session…</p>
+                </section>
+
+                <section id="journal-view" class="screen" aria-labelledby="journal-title" hidden>
+                    <p class="eyebrow">SHARED HISTORY · READ ONLY</p>
+                    <h1 id="journal-title">Training<br><em>records.</em></h1>
+                    <p class="intro-copy">Saved sets from both apps. Historical records are never edited here.</p>
+                    <div id="journal-list" class="record-list"></div>
+                    <p id="journal-empty" class="empty-note" role="status" hidden></p>
+                </section>
+
+                <section id="library-view" class="screen" aria-labelledby="library-title" hidden>
+                    <p class="eyebrow">YOUR MOVEMENT INDEX</p>
+                    <h1 id="library-title">Exercise<br><em>library.</em></h1>
+                    <p class="intro-copy">Your existing exercise catalog, ready for volume-first training.</p>
+                    <label class="search-label" for="exercise-search">Find an exercise</label>
+                    <input id="exercise-search" class="search-input" type="search" placeholder="Search by name or muscle group">
+                    <div id="exercise-list" class="exercise-list"></div>
+                    <p id="exercise-empty" class="empty-note" hidden>No exercises match that search.</p>
+                </section>
+
+                <section id="system-view" class="screen" aria-labelledby="system-title" hidden>
+                    <p class="eyebrow">PERSONAL PROFILE</p>
+                    <h1 id="system-title">Your<br><em>system.</em></h1>
+                    <div class="system-panel profile-panel">
+                        <span class="profile-sigil" aria-hidden="true">◇</span>
+                        <div>
+                            <p class="eyebrow">ACCOUNT LINKED</p>
+                            <h2 id="profile-email"></h2>
+                            <p class="muted">Preview your training history before it is used for XP and achievements.</p>
+                        </div>
+                    </div>
+                    <div id="progression-panel" class="system-panel progression-panel" aria-live="polite"></div>
+                    <div class="system-panel">
+                        <p class="eyebrow">SAVED PLANS</p>
+                        <div id="plan-list" class="plan-list"></div>
+                        <p id="plan-empty" class="empty-note" hidden>No saved plans yet. Existing plans will appear here.</p>
+                    </div>
+                    <button class="text-action" type="button" data-screen="journal">Review saved workout history <span aria-hidden="true">→</span></button>
+                </section>
+            </main>
+
+            <nav class="bottom-nav" aria-label="Ascend sections">
+                <button class="nav-item is-active" type="button" data-screen="training" aria-current="page"><span aria-hidden="true">⌖</span><small>TRAIN</small></button>
+                <button class="nav-item" type="button" data-screen="journal"><span aria-hidden="true">▤</span><small>JOURNAL</small></button>
+                <button class="nav-item" type="button" data-screen="library"><span aria-hidden="true">⌘</span><small>LIBRARY</small></button>
+                <button class="nav-item" type="button" data-screen="system"><span aria-hidden="true">◇</span><small>SYSTEM</small></button>
+            </nav>
+            <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+        </div>
+    </div>
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>

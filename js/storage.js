@@ -15,14 +15,106 @@ export const Storage = {
 
     /**
      * Initialize storage by loading exercises and current month workouts
+     * @param {{migrateSequences?: boolean}} [options]
      * @returns {Promise<void>}
      */
-    async initialize() {
+    async initialize({ migrateSequences = true } = {}) {
         await SupabaseAPI.initializeUser();
         await this.loadExercises();
         await this.loadCurrentMonthWorkouts();
-        await this.migrateSequenceNumbers();
+        if (migrateSequences) await this.migrateSequenceNumbers();
         await this.loadSessionTemplates();
+    },
+
+    /**
+     * Load the current Ascend training session.
+     * @returns {Promise<object|null>}
+     */
+    async getActiveAscendSession() {
+        return SupabaseAPI.getActiveAscendSession();
+    },
+
+    /**
+     * Load a saved Ascend training session.
+     * @param {string} sessionId
+     * @returns {Promise<object>}
+     */
+    async getAscendSession(sessionId) {
+        return SupabaseAPI.getAscendSession(sessionId);
+    },
+
+    /**
+     * Start or resume an Ascend session.
+     * @param {object} request
+     * @returns {Promise<object>}
+     */
+    async startAscendSession(request) {
+        return SupabaseAPI.startAscendSession(request);
+    },
+
+    /**
+     * Update an unfinished Ascend session layout with optimistic revision checking.
+     * @param {object} request
+     * @returns {Promise<object>}
+     */
+    async updateAscendSessionLayout(request) {
+        return SupabaseAPI.updateAscendSessionLayout(request);
+    },
+
+    /**
+     * Save or acknowledge one Ascend set.
+     * @param {object} request
+     * @returns {Promise<object>}
+     */
+    async logAscendSet(request) {
+        return SupabaseAPI.logAscendSet(request);
+    },
+
+    /**
+     * Open the final review for an Ascend session.
+     * @param {string} sessionId
+     * @param {number} revision
+     * @returns {Promise<object>}
+     */
+    async reviewAscendSession(sessionId, revision) {
+        return SupabaseAPI.reviewAscendSession(sessionId, revision);
+    },
+
+    /**
+     * Return a reviewed Ascend session to training.
+     * @param {string} sessionId
+     * @param {number} revision
+     * @returns {Promise<object>}
+     */
+    async returnToAscendTraining(sessionId, revision) {
+        return SupabaseAPI.returnToAscendTraining(sessionId, revision);
+    },
+
+    /**
+     * Finish a reviewed Ascend session.
+     * @param {string} sessionId
+     * @param {number} revision
+     * @returns {Promise<object>}
+     */
+    async finishAscendSession(sessionId, revision) {
+        return SupabaseAPI.finishAscendSession(sessionId, revision);
+    },
+
+    /**
+     * Preview historical progression without changing workout or award data.
+     * @returns {Promise<object>}
+     */
+    async getAscendProgressionPreview() {
+        return SupabaseAPI.getAscendProgressionPreview();
+    },
+
+    /**
+     * Finalize reviewed legacy training days and recalculate XP and achievements.
+     * @param {Array<{date: string, fingerprint: string}>} days
+     * @returns {Promise<object>}
+     */
+    async finalizeAscendLegacyDays(days) {
+        return SupabaseAPI.finalizeAscendLegacyDays(days);
     },
 
     /**
@@ -485,6 +577,14 @@ export const Storage = {
      * @param {Date} endDate - End date
      * @returns {Promise<array>} Array of workout objects
      */
+    /**
+     * Load complete saved workout history.
+     * @returns {Promise<array>}
+     */
+    async getAllWorkouts() {
+        return SupabaseAPI.getAllWorkouts();
+    },
+
     async getWorkoutsInRange(startDate, endDate) {
         return await SupabaseAPI.getWorkoutsInRange(startDate, endDate);
     },

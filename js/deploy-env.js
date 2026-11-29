@@ -7,6 +7,7 @@
     if (root.DeployEnv) return;
 
     const PREVIEW_CACHE_RE = /^po-[a-z0-9-]+-(static|cdn)-v[^-]*$/;
+    const ASCEND_CACHE_RE = /^ascend(?:-[a-z0-9-]+)?-(static|cdn)-v[^-]*$/;
 
     const DeployEnv = {
         /**
@@ -16,6 +17,14 @@
         getDeployId(pathname = '') {
             const m = /\/preview\/([a-z0-9-]+)(\/|$)/.exec(pathname);
             return m ? m[1] : '';
+        },
+
+        /**
+         * @param {string} pathname - URL pathname
+         * @returns {'legacy'|'ascend'} app served at the path
+         */
+        getAppId(pathname = '') {
+            return /\/ascend(?:\/|$)/.test(pathname) ? 'ascend' : 'legacy';
         },
 
         /**
@@ -59,7 +68,7 @@
          * @returns {boolean}
          */
         isOwnCache(name, id) {
-            if (!id) return !PREVIEW_CACHE_RE.test(name);
+            if (!id) return !PREVIEW_CACHE_RE.test(name) && !ASCEND_CACHE_RE.test(name);
             return new RegExp(`^po-${id}-(static|cdn)-v[^-]*$`).test(name);
         },
 

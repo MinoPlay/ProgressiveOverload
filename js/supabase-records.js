@@ -114,6 +114,34 @@ export function workoutFromRow(row) {
 }
 
 /**
+ * Map an Ascend session snapshot returned by the session RPCs.
+ * @param {object} snapshot
+ * @returns {object}
+ */
+export function ascendSessionFromSnapshot(snapshot) {
+    const row = snapshot.session;
+    return {
+        session: {
+            id: row.id,
+            date: row.workout_date,
+            status: row.status,
+            revision: row.revision,
+            layout: row.layout,
+            startedAt: row.started_at,
+            completedAt: row.completed_at
+        },
+        goals: snapshot.goals.map(goal => ({
+            exerciseId: goal.exercise_id,
+            metric: goal.metric,
+            goalVolume: goal.goal_volume === null ? null : Number(goal.goal_volume),
+            baselineDate: goal.baseline_date,
+            baselineSessionKey: goal.baseline_session_key
+        })),
+        workouts: snapshot.workouts.map(workoutFromRow)
+    };
+}
+
+/**
  * Map a session template to a Supabase row.
  * @param {object} template
  * @param {string} userId

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v73z';
+const CACHE_VERSION = 'v73bd';
 importScripts('./js/deploy-env.js');
 
 // Main: po-<kind>-<v>; branch preview: po-<slug>-<kind>-<v> (see js/deploy-env.js).
@@ -70,6 +70,11 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
+
+  // The companion app owns its route, cache and service worker.
+  if (url.origin === self.location.origin && DeployEnv.getAppId(url.pathname) === 'ascend') {
+    return;
+  }
 
   // 1. Supabase Auth and data APIs — network only
   if (url.hostname.endsWith('.supabase.co')) {

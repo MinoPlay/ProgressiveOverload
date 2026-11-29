@@ -1,0 +1,19 @@
+{
+    "id": "./",
+    "name": "Ascend — Training System",
+    "short_name": "Ascend",
+    "description": "Volume-first training, built around your own progress.",
+    "start_url": "./index.html",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#101c30",
+    "theme_color": "#101c30",
+    "icons": [
+        {
+            "src": "assets/sigil.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any maskable"
+        }
+    ]
+}

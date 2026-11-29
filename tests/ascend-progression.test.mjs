@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+    buildAchievementUnlocks,
+    buildXpEntitlements,
+    groupExerciseSessions,
+    selectPreviousBaseline
+} from '../ascend/js/progression.js';
+
+test('legacy sets group by training date while explicit sessions remain distinct', () => {
+    const sessions = groupExerciseSessions([
+        { id: 'legacy-a', exerciseId: 'press', date: '2026-01-02', reps: 5, weight: 50, sequence: 1 },
+        { id: 'legacy-b', exerciseId: 'press', date: '2026-01-02', reps: 5, weight: 50, sequence: 2 },
+        { id: 'session-one-a', exerciseId: 'press', date: '2026-01-03', sessionId: 'one', reps: 5, weight: 55, sequence: 1 },
+        { id: 'session-two-a', exerciseId: 'press', date: '2026-01-03', sessionId: 'two', reps: 5, weight: 60, sequence: 2 }
+    ], 'press', { requiresWeight: true });
+
+    assert.deepEqual(sessions.map(session => [session.key, session.sets.length, session.volume]), [
+        ['legacy:2026-01-02', 2, 500],
+        ['session:one', 1, 275],
+        ['session:two', 1, 300]
+    ]);
+});
+
+test('previous baseline selects the latest eligible session and ignores current or future dates', () => {
+    const sessions = [
+        { date: '2026-01-01', volume: 300, key: 'legacy:2026-01-01' },
+        { date: '2026-01-02', volume: 275, key: 'session:one' },
+        { date: '2026-01-03', volume: 999, key: 'session:current' },
+        { date: '2026-01-04', volume: 1200, key: 'session:future' }
+    ];
+
+    assert.deepEqual(selectPreviousBaseline(sessions, '2026-01-03'), {
+        date: '2026-01-02',
+        volume: 275,
+        key: 'session:one'
+    });
+});
+
+test('first exposure has no previous-session baseline', () => {
+    assert.equal(selectPreviousBaseline([], '2026-01-03'), null);
+});
+
+test('completed same-day sessions can be a baseline only before the next session starts', () => {
+    const sessions = [
+        { date: '2026-01-03', completedAt: '2026-01-03T10:00:00Z', volume: 300, key: 'session:morning' },
+        { date: '2026-01-03', completedAt: '2026-01-03T14:00:00Z', volume: 400, key: 'session:afternoon' },
+        { date: '2026-01-04', completedAt: '2026-01-04T15:00:00Z', volume: 900, key: 'session:future' }
+    ];
+
+    assert.deepEqual(selectPreviousBaseline(sessions, {
+        date: '2026-01-03',
+        startedAt: '2026-01-03T12:00:00Z'
+    }), {
+        date: '2026-01-03',
+        completedAt: '2026-01-03T10:00:00Z',
+        volume: 300,
+        key: 'session:morning'
+    });
+});
+
+test('daily XP awards one workout reward and one reward per distinct matched exercise', () => {
+    const awards = buildXpEntitlements([
+        {
+            date: '2026-01-02',
+            completed: true,
+            exercises: [
+                { exerciseId: 'press', goalMet: true },
+                { exerciseId: 'press', goalMet: true },
+                { exerciseId: 'row', goalMet: false }
+            ]
+        },
+        {
+            date: '2026-01-02',
+            completed: true,
+            exercises: [
+                { exerciseId: 'row', goalMet: true },
+                { exerciseId: 'dip', goalMet: true }
+            ]
+        }
+    ]);
+
+    assert.deepEqual(awards, [
+        { key: 'day:2026-01-02', date: '2026-01-02', type: 'training-day', amount: 100 },
+        { key: 'exercise-day:2026-01-02:dip', date: '2026-01-02', type: 'goal-match', amount: 25 },
+        { key: 'exercise-day:2026-01-02:press', date: '2026-01-02', type: 'goal-match', amount: 25 },
+        { key: 'exercise-day:2026-01-02:row', date: '2026-01-02', type: 'goal-match', amount: 25 }
+    ]);
+});
+
+test('unfinished sessions do not create XP entitlements', () => {
+    assert.deepEqual(buildXpEntitlements([
+        { date: '2026-01-02', completed: false, exercises: [{ exerciseId: 'press', goalMet: true }] }
+    ]), []);
+});
+
+test('achievement unlock dates follow distinct training days and exercise-day goal matches', () => {
+    const sessions = Array.from({ length: 10 }, (_, index) => ({
+        date: `2026-02-${String(index + 1).padStart(2, '0')}`,
+        completed: true,
+        exercises: [
+            { exerciseId: `exercise-${index}`, goalMet: true },
+            { exerciseId: `exercise-${index}`, goalMet: true }
+        ]
+    }));
+
+    assert.deepEqual(buildAchievementUnlocks(sessions), [
+        { key: 'first-workout', earnedDate: '2026-02-01' },
+        { key: 'first-goal-match', earnedDate: '2026-02-01' },
+        { key: 'ten-training-days', earnedDate: '2026-02-10' },
+        { key: 'ten-goal-matches', earnedDate: '2026-02-10' }
+    ]);
+});
+
+test('multiple sessions on a date count as one training day and do not duplicate matches', () => {
+    const sessions = Array.from({ length: 5 }, (_, index) => ({
+        date: `2026-03-0${index + 1}`,
+        completed: true,
+        exercises: [{ exerciseId: 'press', goalMet: true }]
+    }));
+    sessions.push({
+        date: '2026-03-01',
+        completed: true,
+        exercises: [{ exerciseId: 'press', goalMet: true }]
+    });
+
+    assert.deepEqual(buildAchievementUnlocks(sessions), [
+        { key: 'first-workout', earnedDate: '2026-03-01' },
+        { key: 'first-goal-match', earnedDate: '2026-03-01' }
+    ]);
+});

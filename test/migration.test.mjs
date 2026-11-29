@@ -12,6 +12,7 @@ import {
 } from '../scripts/lib/mapping.mjs';
 import {
     assertSafeForwardSync,
+    buildReconciliationPlan,
     reconcileRows
 } from '../scripts/lib/reconciliation.mjs';
 import {
@@ -19,6 +20,7 @@ import {
     serializeSnapshotFiles
 } from '../scripts/lib/serialization.mjs';
 import { validateSnapshot } from '../scripts/lib/validation.mjs';
+import { loadSupabaseRows } from '../scripts/lib/supabase-repository.mjs';
 
 const userId = '11111111-1111-4111-8111-111111111111';
 const migrationUrl = new URL(
@@ -251,6 +253,88 @@ test('legacy files round-trip through rows without data loss', () => {
     const restoredFiles = serializeSnapshotFiles(restored);
 
     assert.deepEqual(restoredFiles, files);
+});
+
+test('Supabase backup preserves Ascend session, goal and progression records', () => {
+    const rows = {
+        userSettings: [],
+        exercises: [{
+            user_id: userId, id: 'exercise-1', name: 'Bench press',
+            equipment_type: 'barbell', muscle: 'chest', requires_weight: true
+        }],
+        workouts: [],
+        sessionTemplates: [],
+        ascendSessions: [{
+            user_id: userId, id: 'session-1', workout_date: '2026-09-02',
+            source: 'ascend', status: 'completed', revision: 3
+        }],
+        ascendSessionGoals: [{
+            user_id: userId, session_id: 'session-1', exercise_id: 'exercise-1',
+            metric: 'kg-reps', goal_volume: '640', baseline_date: '2026-08-31'
+        }],
+        ascendXpEvents: [{
+            user_id: userId, event_key: 'day:2026-09-02', workout_date: '2026-09-02',
+            event_type: 'training-day', amount: 100, is_active: true
+        }],
+        ascendAchievements: [{
+            user_id: userId, achievement_key: 'first-workout',
+            earned_date: '2026-09-02', is_active: true
+        }]
+    };
+
+    const snapshotWithProgression = mapSupabaseRowsToSnapshot(rows);
+    const files = serializeSnapshotFiles(snapshotWithProgression);
+    const restored = parseSnapshotFiles(files);
+    validateSnapshot(restored);
+
+    assert.deepEqual(restored.ascendProgression.sessions[0], {
+        id: 'session-1', workout_date: '2026-09-02',
+        source: 'ascend', status: 'completed', revision: 3
+    });
+    assert.equal(restored.ascendProgression.sessionGoals[0].goal_volume, '640');
+    assert.equal(restored.ascendProgression.xpEvents[0].event_key, 'day:2026-09-02');
+    assert.equal(restored.ascendProgression.achievements[0].achievement_key, 'first-workout');
+    assert.equal('user_id' in restored.ascendProgression.sessions[0], false);
+
+    const restoredRows = mapSnapshotToRows(restored, userId);
+    const plan = buildReconciliationPlan(restoredRows, {
+        userSettings: [], exercises: [], workouts: [], sessionTemplates: []
+    });
+    assert.deepEqual(plan.ascendSessions.upserts[0], {
+        user_id: userId, id: 'session-1', workout_date: '2026-09-02',
+        source: 'ascend', status: 'completed', revision: 3
+    });
+    assert.equal(plan.ascendSessionGoals.deletes.length, 0);
+    assert.equal(plan.ascendXpEvents.upserts[0].event_key, 'day:2026-09-02');
+    assert.equal(plan.ascendAchievements.upserts[0].achievement_key, 'first-workout');
+});
+
+test('legacy migration reads do not require Ascend tables, backup reads include them', async () => {
+    const requestedTables = [];
+    const client = {
+        from(table) {
+            requestedTables.push(table);
+            const query = {
+                select() { return this; },
+                eq() { return this; },
+                order() { return this; },
+                range() { return Promise.resolve({ data: [], error: null }); }
+            };
+            return query;
+        }
+    };
+
+    await loadSupabaseRows(client, userId);
+    assert.deepEqual(requestedTables, [
+        'user_settings', 'exercises', 'workouts', 'session_templates'
+    ]);
+
+    requestedTables.length = 0;
+    await loadSupabaseRows(client, userId, { includeAscend: true });
+    assert.deepEqual(requestedTables.slice(4), [
+        'ascend_sessions', 'ascend_session_goals',
+        'ascend_xp_events', 'ascend_achievements'
+    ]);
 });
 
 test('schema initialization is app-scoped and does not trigger for unrelated auth users', async () => {

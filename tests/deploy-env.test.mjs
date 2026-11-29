@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 
 import '../js/deploy-env.js';
 
@@ -23,6 +25,12 @@ test('getDeployId resolves main vs preview from pathname', () => {
     assert.equal(DeployEnv.getDeployId('/ProgressiveOverload/preview/feature-x/sw.js'), 'feature-x');
 });
 
+test('getAppId distinguishes the companion route in main and preview deployments', () => {
+    assert.equal(DeployEnv.getAppId('/ProgressiveOverload/'), 'legacy');
+    assert.equal(DeployEnv.getAppId('/ProgressiveOverload/ascend/'), 'ascend');
+    assert.equal(DeployEnv.getAppId('/ProgressiveOverload/preview/feature-x/ascend/'), 'ascend');
+});
+
 test('slugifyBranch and nsPrefix', () => {
     assert.equal(DeployEnv.slugifyBranch('MKUC/skill-and-data'), 'mkuc-skill-and-data');
     assert.equal(DeployEnv.nsPrefix(''), '');
@@ -39,6 +47,8 @@ test('cache names keep legacy names on main and are isolated per preview', () =>
     assert.equal(DeployEnv.isOwnCache('po-x-cdn-v73q', 'x'), true);
     assert.equal(DeployEnv.isOwnCache('po-x-y-static-v1', 'x'), false);
     assert.equal(DeployEnv.isOwnCache('po-static-v73q', 'x'), false);
+    assert.equal(DeployEnv.isOwnCache('ascend-static-v1', ''), false);
+    assert.equal(DeployEnv.isOwnCache('ascend-feature-x-static-v1', 'feature-x'), false);
 });
 
 test('storage namespace isolates preview keys and is a no-op on main', () => {
@@ -80,4 +90,32 @@ test('storage event keys are un-prefixed for own namespace and null otherwise', 
         restore();
     }
     assert.equal(new FakeEvent('theme').key, 'theme');
+});
+
+test('companion worker activation preserves similarly named preview caches', async () => {
+    const worker = readFileSync(new URL('../ascend/sw.js', import.meta.url), 'utf8');
+    for (const [deployId, owned, other] of [
+        ['', 'ascend-main-static-vold', 'ascend-preview-main-static-vold'],
+        ['x', 'ascend-preview-x-static-vold', 'ascend-preview-x-y-static-vold']
+    ]) {
+        const listeners = {};
+        const deleted = [];
+        const self = {
+            addEventListener(type, handler) { listeners[type] = handler; },
+            clients: { async claim() {} }
+        };
+        runInNewContext(worker, {
+            self,
+            importScripts() {},
+            DeployEnv: { currentDeployId: () => deployId },
+            caches: {
+                async keys() { return [owned, other]; },
+                async delete(key) { deleted.push(key); }
+            }
+        });
+        let activated;
+        listeners.activate({ waitUntil(promise) { activated = promise; } });
+        await activated;
+        assert.deepEqual(deleted, [owned]);
+    }
 });

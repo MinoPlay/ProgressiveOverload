@@ -17,15 +17,17 @@ export function createMigrationClient(url, serviceRoleKey) {
     }).schema(schema);
 }
 
-async function selectAll(client, table, userId, orderColumn = 'id') {
+async function selectAll(client, table, userId, orderColumns = ['id']) {
     const rows = [];
     for (let from = 0; ; from += pageSize) {
-        const { data, error } = await client
+        let query = client
             .from(table)
             .select('*')
-            .eq('user_id', userId)
-            .order(orderColumn)
-            .range(from, from + pageSize - 1);
+            .eq('user_id', userId);
+        for (const column of Array.isArray(orderColumns) ? orderColumns : [orderColumns]) {
+            query = query.order(column);
+        }
+        const { data, error } = await query.range(from, from + pageSize - 1);
         if (error) throw error;
         rows.push(...data);
         if (data.length < pageSize) break;
@@ -33,14 +35,33 @@ async function selectAll(client, table, userId, orderColumn = 'id') {
     return rows;
 }
 
-export async function loadSupabaseRows(client, userId) {
+export async function loadSupabaseRows(client, userId, { includeAscend = false } = {}) {
     const [userSettings, exercises, workouts, sessionTemplates] = await Promise.all([
         selectAll(client, 'user_settings', userId, 'user_id'),
         selectAll(client, 'exercises', userId),
         selectAll(client, 'workouts', userId),
         selectAll(client, 'session_templates', userId)
     ]);
-    return { userSettings, exercises, workouts, sessionTemplates };
+    const rows = { userSettings, exercises, workouts, sessionTemplates };
+    if (!includeAscend) return rows;
+
+    const [
+        ascendSessions, ascendSessionGoals, ascendXpEvents, ascendAchievements
+    ] = await Promise.all([
+        selectAll(client, 'ascend_sessions', userId, ['id']),
+        selectAll(
+            client,
+            'ascend_session_goals',
+            userId,
+            ['session_id', 'exercise_id']
+        ),
+        selectAll(client, 'ascend_xp_events', userId, ['event_key']),
+        selectAll(client, 'ascend_achievements', userId, ['achievement_key'])
+    ]);
+    return {
+        ...rows,
+        ascendSessions, ascendSessionGoals, ascendXpEvents, ascendAchievements
+    };
 }
 
 async function upsertBatches(client, table, rows, onConflict) {
@@ -115,4 +136,26 @@ export async function applyReconciliationPlan(client, userId, plan) {
         plan.userSettings.upserts,
         'user_id'
     );
+
+    if (plan.ascendSessions) {
+        await upsertBatches(client, 'ascend_sessions', plan.ascendSessions.upserts, 'user_id,id');
+        await upsertBatches(
+            client,
+            'ascend_session_goals',
+            plan.ascendSessionGoals.upserts,
+            'user_id,session_id,exercise_id'
+        );
+        await upsertBatches(
+            client,
+            'ascend_xp_events',
+            plan.ascendXpEvents.upserts,
+            'user_id,event_key'
+        );
+        await upsertBatches(
+            client,
+            'ascend_achievements',
+            plan.ascendAchievements.upserts,
+            'user_id,achievement_key'
+        );
+    }
 }

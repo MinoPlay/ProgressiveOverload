@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+    ascendSessionFromSnapshot,
     exerciseFromRow,
     exerciseToRow,
     templateFromRow,
@@ -11,6 +12,50 @@ import {
 } from '../js/supabase-records.js';
 
 const userId = '11111111-1111-1111-1111-111111111111';
+
+test('Ascend session snapshot maps frozen goals and saved workout metadata', () => {
+    const snapshot = ascendSessionFromSnapshot({
+        session: {
+            id: 'session-1',
+            workout_date: '2026-01-02',
+            status: 'active',
+            revision: 3,
+            layout: [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }],
+            started_at: '2026-01-02T10:00:00Z',
+            completed_at: null
+        },
+        goals: [{
+            exercise_id: 'press',
+            metric: 'kg-reps',
+            goal_volume: '500.5',
+            baseline_date: '2025-12-30',
+            baseline_session_key: 'legacy:2025-12-30'
+        }],
+        workouts: [{
+            id: 'set-1',
+            exercise_id: 'press',
+            workout_date: '2026-01-02',
+            reps: 5,
+            weight: '50',
+            sequence: 1,
+            session_id: 'session-1',
+            superset_group_id: 'session-1:pair',
+            source: 'ascend'
+        }]
+    });
+
+    assert.deepEqual(snapshot.goals, [{
+        exerciseId: 'press',
+        metric: 'kg-reps',
+        goalVolume: 500.5,
+        baselineDate: '2025-12-30',
+        baselineSessionKey: 'legacy:2025-12-30'
+    }]);
+    assert.equal(snapshot.session.revision, 3);
+    assert.equal(snapshot.session.date, '2026-01-02');
+    assert.equal(snapshot.workouts[0].weight, 50);
+    assert.equal(snapshot.workouts[0].supersetGroupId, 'session-1:pair');
+});
 
 test('exercise mapping preserves optional progress fields', () => {
     const exercise = {

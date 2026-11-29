@@ -4,6 +4,7 @@
 import { getSupabaseClient } from './supabase-client.js';
 import { SupabaseAuth } from './supabase-auth.js';
 import {
+    ascendSessionFromSnapshot,
     exerciseFromRow,
     exerciseToRow,
     templateFromRow,
@@ -33,6 +34,149 @@ export const SupabaseAPI = {
         const client = await getSupabaseClient();
         const { error } = await client.rpc('initialize_user_data');
         if (error) this._throw(error);
+    },
+
+    /**
+     * Load the user's current Ascend session, if one exists.
+     * @returns {Promise<object|null>}
+     */
+    async getActiveAscendSession() {
+        const userId = SupabaseAuth.getUserId();
+        const rows = await this._selectAll(
+            'ascend_sessions',
+            'id',
+            query => query.eq('user_id', userId).eq('source', 'ascend').in('status', ['active', 'review'])
+        );
+        if (rows.length === 0) return null;
+        if (rows.length !== 1) throw new Error('More than one active Ascend session exists.');
+        return this.getAscendSession(rows[0].id);
+    },
+
+    /**
+     * Load a complete authenticated Ascend session snapshot.
+     * @param {string} sessionId
+     * @returns {Promise<object>}
+     */
+    async getAscendSession(sessionId) {
+        const client = await getSupabaseClient();
+        const { data, error } = await client.rpc('ascend_get_session', { p_session_id: sessionId });
+        if (error) this._throw(error);
+        return ascendSessionFromSnapshot(data);
+    },
+
+    /**
+     * Start or resume the same Ascend session using a stable session ID.
+     * @param {object} request
+     * @returns {Promise<object>}
+     */
+    async startAscendSession(request) {
+        const client = await getSupabaseClient();
+        const { data, error } = await client.rpc('ascend_start_session', {
+            p_session_id: request.sessionId,
+            p_workout_date: request.date,
+            p_layout: request.layout
+        });
+        if (error) this._throw(error);
+        return ascendSessionFromSnapshot(data);
+    },
+
+    /**
+     * Save an edited session layout without changing saved sets or frozen goals.
+     * @param {object} request
+     * @returns {Promise<object>}
+     */
+    async updateAscendSessionLayout(request) {
+        const client = await getSupabaseClient();
+        const { data, error } = await client.rpc('ascend_update_session_layout', {
+            p_session_id: request.sessionId,
+            p_revision: request.revision,
+            p_layout: request.layout
+        });
+        if (error) this._throw(error);
+        return ascendSessionFromSnapshot(data);
+    },
+
+    /**
+     * Persist or acknowledge a single set with the same stable request ID.
+     * @param {object} request
+     * @returns {Promise<object>}
+     */
+    async logAscendSet(request) {
+        const client = await getSupabaseClient();
+        const { data, error } = await client.rpc('ascend_log_set', {
+            p_session_id: request.sessionId,
+            p_group_id: request.groupId,
+            p_request_id: request.requestId,
+            p_exercise_id: request.exerciseId,
+            p_reps: request.reps,
+            p_weight: request.weight,
+            p_revision: request.revision
+        });
+        if (error) this._throw(error);
+        return { workout: workoutFromRow(data.workout), revision: data.revision };
+    },
+
+    async _transitionAscendSession(functionName, sessionId, revision) {
+        const client = await getSupabaseClient();
+        const { data, error } = await client.rpc(functionName, {
+            p_session_id: sessionId,
+            p_revision: revision
+        });
+        if (error) this._throw(error);
+        return ascendSessionFromSnapshot(data);
+    },
+
+    /**
+     * Enter the final session review.
+     * @param {string} sessionId
+     * @param {number} revision
+     * @returns {Promise<object>}
+     */
+    async reviewAscendSession(sessionId, revision) {
+        return this._transitionAscendSession('ascend_review_session', sessionId, revision);
+    },
+
+    /**
+     * Return a reviewed session to training.
+     * @param {string} sessionId
+     * @param {number} revision
+     * @returns {Promise<object>}
+     */
+    async returnToAscendTraining(sessionId, revision) {
+        return this._transitionAscendSession('ascend_return_to_training', sessionId, revision);
+    },
+
+    /**
+     * Finish a reviewed session and persist its awards.
+     * @param {string} sessionId
+     * @param {number} revision
+     * @returns {Promise<object>}
+     */
+    async finishAscendSession(sessionId, revision) {
+        return this._transitionAscendSession('ascend_finish_session', sessionId, revision);
+    },
+
+    /**
+     * Preview historical progression and legacy-day changes without writing data.
+     * @returns {Promise<object>}
+     */
+    async getAscendProgressionPreview() {
+        const client = await getSupabaseClient();
+        const { data, error } = await client.rpc('ascend_preview_progression');
+        if (error) this._throw(error);
+        return data;
+    },
+
+    /**
+     * Explicitly finalize reviewed legacy training days and reconcile progression.
+     * @param {Array<{date: string, fingerprint: string}>} days
+     * @returns {Promise<object>}
+     */
+    async finalizeAscendLegacyDays(days) {
+        const client = await getSupabaseClient();
+        const { data, error } = await client.rpc('ascend_finalize_legacy_days', { p_days: days });
+        if (error) this._throw(error);
+        return data;
     },
 
     /**
@@ -168,6 +312,21 @@ export const SupabaseAPI = {
      */
     async deleteWorkouts(ids) {
         await this._deleteIds('workouts', SupabaseAuth.getUserId(), ids);
+    },
+
+    /**
+     * Load all saved workouts for the authenticated user.
+     * @returns {Promise<array>}
+     */
+    async getAllWorkouts() {
+        const userId = SupabaseAuth.getUserId();
+        const rows = await this._selectAll(
+            'workouts',
+            '*',
+            query => query.eq('user_id', userId),
+            ['workout_date', 'sequence', 'id']
+        );
+        return rows.map(workoutFromRow);
     },
 
     async getWorkoutsInRange(startDate, endDate) {

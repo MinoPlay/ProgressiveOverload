@@ -84,7 +84,11 @@ window.refreshCache = async function () {
         if ('serviceWorker' in navigator) {
             const registrations = await navigator.serviceWorker.getRegistrations();
             await Promise.all(registrations
-                .filter(reg => DeployEnv.getDeployId(new URL(reg.scope).pathname) === deployId)
+                .filter(reg => {
+                    const scopePath = new URL(reg.scope).pathname;
+                    return DeployEnv.getAppId(scopePath) === 'legacy' &&
+                        DeployEnv.getDeployId(scopePath) === deployId;
+                })
                 .map(reg => reg.unregister()));
         }
         showStatus('Cache cleared, reloading...', 'success');

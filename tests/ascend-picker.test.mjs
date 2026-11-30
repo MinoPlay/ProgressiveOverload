@@ -39,6 +39,7 @@ test('category filters show accessible icons and retain toggle and reset behavio
             this.attributes = {};
             this.listeners = {};
             this.textContent = '';
+            this.style = { setProperty: (name, value) => { this.style[name] = value; } };
         }
         append(...nodes) { this.children.push(...nodes); }
         replaceChildren() { this.children = []; }
@@ -57,6 +58,8 @@ test('category filters show accessible icons and retain toggle and reset behavio
     const chips = () => root.children.filter(node => node.attributes.role === 'group')
         .flatMap(group => group.children);
     assert.equal(chips().length, 16);
+    assert.deepEqual(root.children.filter(node => node.attributes.role === 'group')
+        .map(group => group.style['--per-row']), [4, 5]);
     for (const chip of chips()) {
         assert.ok(chip.attributes['aria-label']);
         assert.equal(chip.title, chip.attributes['aria-label']);

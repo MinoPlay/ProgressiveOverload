@@ -563,12 +563,16 @@ h2 {
 .filter-chip[aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); background: rgb(121 225 243 / 9%); }
 .filter-chip:disabled { opacity: .4; cursor: not-allowed; }
 .exercise-categories {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(52px, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 6px;
 }
-.exercise-chip {
+.exercise-categories > .filter-chip {
+    flex: 0 0 calc((100% - (var(--per-row) - 1) * 6px) / var(--per-row));
     min-width: 0;
+}
+.exercise-chip {
     padding: 2px;
     border-radius: 9px;
     overflow: hidden;

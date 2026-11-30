@@ -93,6 +93,7 @@ export function createLibraryView({ root, storage, getExercises, getTemplates, g
             const group = element('fieldset', 'library-field library-icon-field');
             const legend = element('legend', '', title);
             const choices = element('div', 'filter-chips exercise-categories');
+            choices.style.setProperty('--per-row', Math.ceil(options.length / 2));
             const input = element('input');
             input.type = 'hidden';
             input.value = value || '';

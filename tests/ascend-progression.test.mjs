@@ -4,9 +4,30 @@ import assert from 'node:assert/strict';
 import {
     buildAchievementUnlocks,
     buildXpEntitlements,
+    describeLevel,
     groupExerciseSessions,
     selectPreviousBaseline
 } from '../ascend/js/progression.js';
+
+test('level costs grow by 50 XP per level starting at 250 XP', () => {
+    assert.deepEqual(describeLevel(0), { level: 1, rank: 'E', xpIntoLevel: 0, xpForLevel: 250 });
+    assert.deepEqual(describeLevel(249), { level: 1, rank: 'E', xpIntoLevel: 249, xpForLevel: 250 });
+    assert.deepEqual(describeLevel(250), { level: 2, rank: 'E', xpIntoLevel: 0, xpForLevel: 300 });
+    assert.deepEqual(describeLevel(28950), { level: 30, rank: 'C', xpIntoLevel: 1400, xpForLevel: 1700 });
+});
+
+test('rank tiers change at levels 10, 20, 35, 50, 70, 100 and 150', () => {
+    const xpToReach = level => 250 * (level - 1) + 25 * (level - 1) * (level - 2);
+    assert.deepEqual(
+        [9, 10, 20, 35, 50, 70, 99, 100, 149, 150].map(level => describeLevel(xpToReach(level)).rank),
+        ['E', 'D', 'C', 'B', 'A', 'S', 'S', 'National', 'National', 'Monarch']
+    );
+});
+
+test('level description rejects negative or non-numeric XP', () => {
+    assert.throws(() => describeLevel(-1), TypeError);
+    assert.throws(() => describeLevel('100'), TypeError);
+});
 
 test('legacy sets group by training date while explicit sessions remain distinct', () => {
     const sessions = groupExerciseSessions([

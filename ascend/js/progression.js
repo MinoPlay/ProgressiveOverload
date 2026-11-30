@@ -156,3 +156,39 @@ export function buildAchievementUnlocks(sessions) {
 
     return unlocks;
 }
+
+const RANK_TIERS = [
+    [150, 'Monarch'],
+    [100, 'National'],
+    [70, 'S'],
+    [50, 'A'],
+    [35, 'B'],
+    [20, 'C'],
+    [10, 'D'],
+    [1, 'E']
+];
+
+/**
+ * Derive level and rank from total XP. Level L costs 250 + 50 * (L - 1) XP.
+ * @param {number} totalXp
+ * @returns {{level: number, rank: string, xpIntoLevel: number, xpForLevel: number}}
+ */
+export function describeLevel(totalXp) {
+    if (typeof totalXp !== 'number' || !Number.isFinite(totalXp) || totalXp < 0) {
+        throw new TypeError('Total XP must be a non-negative number.');
+    }
+    let level = 1;
+    let remaining = totalXp;
+    let cost = 250;
+    while (remaining >= cost) {
+        remaining -= cost;
+        level++;
+        cost += 50;
+    }
+    return {
+        level,
+        rank: RANK_TIERS.find(([minLevel]) => level >= minLevel)[1],
+        xpIntoLevel: remaining,
+        xpForLevel: cost
+    };
+}

@@ -5,6 +5,7 @@ import { getSupabaseClient } from '../../js/supabase-client.js';
 import { Storage } from '../../js/storage.js';
 import { isSupabaseConfigured } from '../../js/config.js';
 import { calculateVolume } from './volume.js';
+import { describeLevel } from './progression.js';
 import { createSessionController } from './session-controller.js';
 import { openPendingJournal } from './pending-journal.js';
 import { createTrainingView } from './workout.js';
@@ -210,6 +211,35 @@ function renderProgression() {
     }
 
     const summary = state.progression;
+    const current = describeLevel(summary.activeXp);
+    const levelCard = document.createElement('div');
+    levelCard.className = 'level-card';
+    const levelLabel = document.createElement('strong');
+    levelLabel.textContent = `LV ${current.level}`;
+    const rankLabel = document.createElement('span');
+    rankLabel.textContent = `${current.rank.toUpperCase()} RANK`;
+    const bar = document.createElement('div');
+    bar.className = 'level-bar';
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', `Progress to level ${current.level + 1}`);
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', String(current.xpForLevel));
+    bar.setAttribute('aria-valuenow', String(current.xpIntoLevel));
+    const fill = document.createElement('span');
+    fill.style.width = `${(current.xpIntoLevel / current.xpForLevel) * 100}%`;
+    bar.append(fill);
+    const levelXp = document.createElement('small');
+    levelXp.textContent = `${current.xpIntoLevel.toLocaleString()} / ${current.xpForLevel.toLocaleString()} XP`;
+    levelCard.append(levelLabel, rankLabel, bar, levelXp);
+    if (summary.projectedXp !== summary.activeXp) {
+        const projected = describeLevel(summary.projectedXp);
+        const after = document.createElement('small');
+        after.className = 'level-after';
+        after.textContent = `After review: LV ${projected.level} · ${projected.rank.toUpperCase()} RANK`;
+        levelCard.append(after);
+    }
+    panel.append(levelCard);
+
     const stats = document.createElement('div');
     stats.className = 'progression-stats';
     [

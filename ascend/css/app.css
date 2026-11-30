@@ -372,6 +372,13 @@ h2 {
 .progression-stat strong { color: var(--gold); font: 20px Bahnschrift, "Arial Narrow", sans-serif; }
 .progression-stat small { color: var(--muted); font: 8px Consolas, monospace; letter-spacing: .08em; }
 .progression-subheading { margin: 3px 0 0; }
+.level-card { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px 10px; padding: 9px; border: 1px solid rgb(182 160 255 / 55%); background: rgb(25 23 45 / 65%); }
+.level-card strong { color: var(--gold); font: 24px Bahnschrift, "Arial Narrow", sans-serif; }
+.level-card > span { justify-self: end; color: var(--lilac); font: 11px Consolas, monospace; letter-spacing: .12em; }
+.level-bar { grid-column: 1 / -1; height: 6px; overflow: hidden; background: rgb(102 87 130 / 45%); }
+.level-bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--lilac), var(--cyan)); }
+.level-card small { grid-column: 1 / -1; color: var(--muted); font: 9px Consolas, monospace; letter-spacing: .06em; }
+.level-card .level-after { color: var(--cyan); }
 .achievement-list { display: grid; gap: 5px; }
 .achievement-item { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 11px; }
 .achievement-item span:first-child { color: var(--gold); font-size: 17px; }

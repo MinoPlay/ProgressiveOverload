@@ -12,18 +12,16 @@ export { filterExercises };
 export function createFilters({ root, exercises, filters, onChange, searchable = true }) {
     root.replaceChildren();
     if (searchable) {
-        const searchLabel = element('label', 'search-label', 'Find an exercise');
         const search = element('input', 'search-input');
         search.type = 'search';
         search.value = filters.query || '';
         search.placeholder = 'Name, muscle or equipment';
-        search.setAttribute('aria-label', 'Find an exercise');
+        search.setAttribute('aria-label', 'Search exercises');
         search.addEventListener('input', () => {
             filters.query = search.value;
             onChange();
         });
-        searchLabel.append(search);
-        root.append(searchLabel);
+        root.append(search);
     }
     function row(name, options, field) {
         const group = element('div', 'filter-chips exercise-categories');
@@ -84,7 +82,7 @@ export function createExercisePicker({ exercises, excludeIds = [], onSelect, tit
             results.append(choose);
         });
     };
-    createFilters({ root: controls, exercises, filters, onChange: renderResults });
+    createFilters({ root: controls, exercises, filters, onChange: renderResults, searchable: false });
     renderResults();
     return { dialog, close };
 }

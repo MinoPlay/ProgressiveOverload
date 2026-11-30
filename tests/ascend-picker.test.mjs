@@ -55,6 +55,9 @@ test('category filters show accessible icons and retain toggle and reset behavio
     const filters = {};
     let changes = 0;
     createFilters({ root, exercises, filters, onChange: () => changes++ });
+    assert.equal(root.children.some(node => node.tagName === 'label'), false);
+    assert.equal(root.children[0].tagName, 'input');
+    assert.equal(root.children[0].attributes['aria-label'], 'Search exercises');
     const chips = () => root.children.filter(node => node.attributes.role === 'group')
         .flatMap(group => group.children);
     assert.equal(chips().length, 16);
@@ -79,7 +82,7 @@ test('category filters show accessible icons and retain toggle and reset behavio
     assert.deepEqual(filters, { equipment: '', muscle: '', query: '' });
     assert.equal(changes, 4);
     createFilters({ root, exercises, filters, onChange: () => changes++, searchable: false });
-    const hasSearch = () => root.children.some(node => node.tagName === 'label');
+    const hasSearch = () => root.children.some(node => node.tagName === 'input');
     assert.equal(hasSearch(), false);
     findChip('Dumbbell').listeners.click();
     assert.equal(hasSearch(), false);

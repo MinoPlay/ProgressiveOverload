@@ -273,18 +273,18 @@
     {
       "equipmentType": "dumbbell",
       "id": "1769598356914_inclinedumbpress",
-      "lastDate": "2026-11-26",
+      "lastDate": "2026-11-30",
       "lastSets": [
         {
-          "reps": 15,
+          "reps": 13,
           "weight": 24
         },
         {
-          "reps": 10,
+          "reps": 13,
           "weight": 24
         },
         {
-          "reps": 9,
+          "reps": 8,
           "weight": 24
         }
       ],
@@ -302,11 +302,11 @@
     {
       "equipmentType": "dumbbell",
       "id": "1769598356916_dumbbellflies",
-      "lastDate": "2026-11-26",
+      "lastDate": "2026-11-30",
       "lastSets": [
         {
-          "reps": 35,
-          "weight": 14
+          "reps": 41,
+          "weight": 12
         },
         {
           "reps": 20,
@@ -368,10 +368,10 @@
     {
       "equipmentType": "dumbbell",
       "id": "1769598356919_lateralraise",
-      "lastDate": "2026-11-26",
+      "lastDate": "2026-11-30",
       "lastSets": [
         {
-          "reps": 20,
+          "reps": 22,
           "weight": 12
         },
         {
@@ -379,8 +379,8 @@
           "weight": 12
         },
         {
-          "reps": 16,
-          "weight": 12
+          "reps": 12,
+          "weight": 14
         }
       ],
       "muscle": "shoulders",
@@ -478,18 +478,18 @@
     {
       "equipmentType": "dumbbell",
       "id": "1769748047444_cfopuwtws",
-      "lastDate": "2026-11-26",
+      "lastDate": "2026-11-30",
       "lastSets": [
         {
           "reps": 13,
           "weight": 24
         },
         {
-          "reps": 15,
+          "reps": 14,
           "weight": 26
         },
         {
-          "reps": 9,
+          "reps": 10,
           "weight": 26
         }
       ],
@@ -522,7 +522,7 @@
     {
       "equipmentType": "bodyweight+",
       "id": "1769759085099_6xqb1io2v",
-      "lastDate": "2026-11-26",
+      "lastDate": "2026-11-30",
       "lastSets": [
         {
           "reps": 40,
@@ -533,7 +533,7 @@
           "weight": 24
         },
         {
-          "reps": 18,
+          "reps": 19,
           "weight": 24
         }
       ],
@@ -723,11 +723,11 @@
     {
       "equipmentType": "dumbbell",
       "id": "1770183966156_6whslwg5f",
-      "lastDate": "2026-11-26",
+      "lastDate": "2026-11-30",
       "lastSets": [
         {
-          "reps": 20,
-          "weight": 14
+          "reps": 24,
+          "weight": 12
         },
         {
           "reps": 20,
@@ -1036,7 +1036,7 @@
     {
       "equipmentType": "machines",
       "id": "1773760132008_mh29jezd2",
-      "lastDate": "2026-11-26",
+      "lastDate": "2026-11-30",
       "lastSets": [
         {
           "reps": 40,
@@ -1680,7 +1680,7 @@
     {
       "equipmentType": "machines",
       "id": "1790568042080_ll1g00php",
-      "lastDate": "2026-11-26",
+      "lastDate": "2026-11-30",
       "lastSets": [
         {
           "reps": 12,
@@ -1692,7 +1692,7 @@
         },
         {
           "reps": 12,
-          "weight": 50
+          "weight": 60
         }
       ],
       "muscle": "legs",

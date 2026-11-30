@@ -2699,6 +2699,222 @@
       "sequence": 30,
       "supersetGroupId": "ss-1795761368620-5",
       "weight": 20
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769598356916_dumbbellflies",
+      "id": "1796018333146_5j1yk6ppp",
+      "reps": 41,
+      "sequence": 1,
+      "supersetGroupId": "ss-1796018332842-1",
+      "weight": 12
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769598356916_dumbbellflies",
+      "id": "1796018333150_hykkggr4u",
+      "reps": 20,
+      "sequence": 2,
+      "supersetGroupId": "ss-1796018332842-1",
+      "weight": 20
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769598356916_dumbbellflies",
+      "id": "1796018333150_d2pw76vt3",
+      "reps": 23,
+      "sequence": 3,
+      "supersetGroupId": "ss-1796018332842-1",
+      "weight": 14
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1770183966156_6whslwg5f",
+      "id": "1796018333150_eg3kpvk2c",
+      "reps": 24,
+      "sequence": 4,
+      "supersetGroupId": "ss-1796018332842-1",
+      "weight": 12
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1770183966156_6whslwg5f",
+      "id": "1796018333150_he8nwnbor",
+      "reps": 20,
+      "sequence": 5,
+      "supersetGroupId": "ss-1796018332842-1",
+      "weight": 14
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1770183966156_6whslwg5f",
+      "id": "1796018333150_pf8xemwwr",
+      "reps": 16,
+      "sequence": 6,
+      "supersetGroupId": "ss-1796018332842-1",
+      "weight": 14
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1790568042080_ll1g00php",
+      "id": "1796018333150_axrvbepgs",
+      "reps": 12,
+      "sequence": 7,
+      "supersetGroupId": "ss-1796018332842-2",
+      "weight": 50
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1790568042080_ll1g00php",
+      "id": "1796018333150_s907cag4x",
+      "reps": 12,
+      "sequence": 8,
+      "supersetGroupId": "ss-1796018332842-2",
+      "weight": 50
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1790568042080_ll1g00php",
+      "id": "1796018333150_cxzqdx5ny",
+      "reps": 12,
+      "sequence": 9,
+      "supersetGroupId": "ss-1796018332842-2",
+      "weight": 60
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1773760132008_mh29jezd2",
+      "id": "1796018333150_apxdt8htl",
+      "reps": 40,
+      "sequence": 10,
+      "supersetGroupId": "ss-1796018332842-2",
+      "weight": 80
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1773760132008_mh29jezd2",
+      "id": "1796018333150_5hl6zb7sf",
+      "reps": 40,
+      "sequence": 11,
+      "supersetGroupId": "ss-1796018332842-2",
+      "weight": 90
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1773760132008_mh29jezd2",
+      "id": "1796018333150_nk2leycik",
+      "reps": 36,
+      "sequence": 12,
+      "supersetGroupId": "ss-1796018332842-2",
+      "weight": 100
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769598356914_inclinedumbpress",
+      "id": "1796018333150_rfpk3t6ey",
+      "reps": 13,
+      "sequence": 13,
+      "supersetGroupId": "ss-1796018332842-3",
+      "weight": 24
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769598356914_inclinedumbpress",
+      "id": "1796018333150_aeb8rkke5",
+      "reps": 13,
+      "sequence": 14,
+      "supersetGroupId": "ss-1796018332842-3",
+      "weight": 24
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769598356914_inclinedumbpress",
+      "id": "1796018333150_asjwf5m4s",
+      "reps": 8,
+      "sequence": 15,
+      "supersetGroupId": "ss-1796018332842-3",
+      "weight": 24
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769748047444_cfopuwtws",
+      "id": "1796018333150_uxlvdv7xd",
+      "reps": 13,
+      "sequence": 16,
+      "supersetGroupId": "ss-1796018332842-3",
+      "weight": 24
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769748047444_cfopuwtws",
+      "id": "1796018333150_hwyu6qpvq",
+      "reps": 14,
+      "sequence": 17,
+      "supersetGroupId": "ss-1796018332842-3",
+      "weight": 26
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769748047444_cfopuwtws",
+      "id": "1796018333150_oby6dxiu7",
+      "reps": 10,
+      "sequence": 18,
+      "supersetGroupId": "ss-1796018332842-3",
+      "weight": 26
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769759085099_6xqb1io2v",
+      "id": "1796018333150_rwvps329d",
+      "reps": 40,
+      "sequence": 19,
+      "supersetGroupId": "ss-1796018332842-4",
+      "weight": 20
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769759085099_6xqb1io2v",
+      "id": "1796018333150_5socny1jx",
+      "reps": 25,
+      "sequence": 20,
+      "supersetGroupId": "ss-1796018332842-4",
+      "weight": 24
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769759085099_6xqb1io2v",
+      "id": "1796018333150_zihohvf0o",
+      "reps": 19,
+      "sequence": 21,
+      "supersetGroupId": "ss-1796018332842-4",
+      "weight": 24
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769598356919_lateralraise",
+      "id": "1796018333150_nd2f0ilc9",
+      "reps": 22,
+      "sequence": 22,
+      "supersetGroupId": "ss-1796018332842-4",
+      "weight": 12
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769598356919_lateralraise",
+      "id": "1796018333150_3zely56jl",
+      "reps": 18,
+      "sequence": 23,
+      "supersetGroupId": "ss-1796018332842-4",
+      "weight": 12
+    },
+    {
+      "date": "2026-11-30",
+      "exerciseId": "1769598356919_lateralraise",
+      "id": "1796018333150_eunyzb0zl",
+      "reps": 12,
+      "sequence": 24,
+      "supersetGroupId": "ss-1796018332842-4",
+      "weight": 14
     }
   ]
 }

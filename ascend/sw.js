@@ -2,12 +2,15 @@ importScripts('../js/deploy-env.js');
 
 const DEPLOY_ID = DeployEnv.currentDeployId();
 const DEPLOY_KEY = DEPLOY_ID ? `preview-${DEPLOY_ID}` : 'main';
-const CACHE_VERSION = 'v30';
+const CACHE_VERSION = 'v31';
 const STATIC_CACHE = `ascend-${DEPLOY_KEY}-static-${CACHE_VERSION}`;
 const STATIC_SHELL = [
     './index.html',
     './manifest.json',
     './css/app.css',
+    './css/journal.css',
+    './css/library.css',
+    './css/analytics.css',
     './js/app.js',
     './js/volume.js',
     './js/progression.js',
@@ -16,6 +19,15 @@ const STATIC_SHELL = [
     './js/pending-journal.js',
     './js/planner.js',
     './js/workout.js',
+    './js/ui.js',
+    './js/exercise-filter.js',
+    './js/exercise-picker.js',
+    './js/history-layout.js',
+    './js/journal.js',
+    './js/library.js',
+    './js/plans.js',
+    './js/analytics.js',
+    './js/analytics-model.js',
     './assets/sigil.svg',
     '../js/config.js',
     '../js/storage.js',
@@ -23,7 +35,9 @@ const STATIC_SHELL = [
     '../js/supabase-auth.js',
     '../js/supabase-client.js',
     '../js/supabase-records.js',
-    '../js/utils.js'
+    '../js/utils.js',
+    '../js/exercise-options.js',
+    '../js/chart-helpers.js'
 ];
 
 self.addEventListener('install', event => {

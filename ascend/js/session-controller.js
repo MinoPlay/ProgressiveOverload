@@ -5,6 +5,7 @@ import {
     buildSessionStartPayload,
     buildSetLogPayload
 } from './session.js';
+import { assertLayoutLoadAllowed } from './planner.js';
 
 /**
  * Create the training-session coordinator.
@@ -26,10 +27,14 @@ export function createSessionController({
         pending: null,
         pendingConflict: false,
         drafts: {},
+        plannerDraft: [],
+        loaded: false,
+        draftWrite: Promise.resolve(),
         busy: false,
 
         async load() {
             this.pending = await journal.get(journalKey);
+            this.plannerDraft = await journal.get(`${journalKey}:planner`) || [];
             this.snapshot = await storage.getActiveAscendSession();
             if (!this.snapshot && this.pending && this.pending.kind !== 'start') {
                 this.snapshot = await storage.getAscendSession(this.pending.request.sessionId);
@@ -37,13 +42,22 @@ export function createSessionController({
             this.drafts = this.snapshot
                 ? (await journal.get(`${journalKey}:draft:${this.snapshot.session.id}`) || {})
                 : {};
+            this.loaded = true;
             onChange();
+        },
+
+        async savePlannerDraft(layout) {
+            assertLayoutLoadAllowed(this);
+            const draft = structuredClone(layout);
+            await journal.put(`${journalKey}:planner`, draft);
+            this.plannerDraft = draft;
         },
 
         async saveDraft(exerciseId, values) {
             if (!this.snapshot) throw new Error('A session is required to save input.');
             this.drafts = { ...this.drafts, [exerciseId]: values };
-            await journal.put(`${journalKey}:draft:${this.snapshot.session.id}`, this.drafts);
+            this.draftWrite = journal.put(`${journalKey}:draft:${this.snapshot.session.id}`, this.drafts);
+            await this.draftWrite;
         },
 
         async start(date, layout) {
@@ -185,6 +199,8 @@ export function createSessionController({
                 if (kind === 'start') {
                     this.snapshot = await storage.startAscendSession(request);
                     this.drafts = {};
+                    await journal.remove(`${journalKey}:planner`);
+                    this.plannerDraft = [];
                 } else if (kind === 'set') {
                     await storage.logAscendSet(request);
                     this.snapshot = await storage.getAscendSession(request.sessionId);

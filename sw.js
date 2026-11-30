@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v73be';
+const CACHE_VERSION = 'v73bf';
 importScripts('./js/deploy-env.js');
 
 // Main: po-<kind>-<v>; branch preview: po-<slug>-<kind>-<v> (see js/deploy-env.js).
@@ -23,6 +23,7 @@ const STATIC_SHELL = [
   './js/supabase-client.js',
   './js/supabase-records.js',
   './js/exercises.js',
+  './js/exercise-options.js',
   './js/workouts.js',
   './js/templates.js',
   './js/charts.js',

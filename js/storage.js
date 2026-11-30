@@ -327,9 +327,8 @@ export const Storage = {
             requiresWeight
         };
 
-        this.exercises.push(newExercise);
-
         await this._persistExercises([newExercise]);
+        this.exercises.push(newExercise);
 
         return newExercise;
     },
@@ -363,13 +362,14 @@ export const Storage = {
         }
 
         // Update exercise
-        this.exercises[index] = {
+        const updatedExercise = {
             ...this.exercises[index],
             ...updates,
             updatedAt: new Date().toISOString()
         };
 
-        await this._persistExercises([this.exercises[index]]);
+        await this._persistExercises([updatedExercise]);
+        this.exercises[index] = updatedExercise;
 
         return this.exercises[index];
     },
@@ -1036,8 +1036,8 @@ export const Storage = {
             rows: template.rows || []
         };
 
-        this.sessionTemplates.push(newTemplate);
         await this._persistSessionTemplates([newTemplate]);
+        this.sessionTemplates.push(newTemplate);
         return newTemplate;
     },
 
@@ -1056,13 +1056,14 @@ export const Storage = {
             throw new Error('A template with this name already exists');
         }
 
-        this.sessionTemplates[index] = {
+        const updatedTemplate = {
             id: this.sessionTemplates[index].id,
             name: trimmedName,
             rows: template.rows
         };
 
-        await this._persistSessionTemplates([this.sessionTemplates[index]]);
+        await this._persistSessionTemplates([updatedTemplate]);
+        this.sessionTemplates[index] = updatedTemplate;
         return this.sessionTemplates[index];
     },
 
@@ -1074,8 +1075,8 @@ export const Storage = {
     async deleteSessionTemplate(id) {
         const index = this.sessionTemplates.findIndex(t => t.id === id);
         if (index === -1) throw new Error('Template not found');
-        this.sessionTemplates.splice(index, 1);
         await this._persistSessionTemplates([], [id]);
+        this.sessionTemplates.splice(index, 1);
     },
 
     // ─── Stats Summary ───────────────────────────────────────────────────────

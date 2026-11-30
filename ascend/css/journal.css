@@ -1,0 +1,79 @@
+/* Compact Monday–Sunday training rhythm, scoped to the Ascend Journal. */
+.journal-weeks {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+}
+
+.journal-week {
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+}
+
+.journal-week-title {
+    margin: 0 0 10px;
+    font: 600 13px Bahnschrift, 'Arial Narrow', sans-serif;
+    color: var(--lilac);
+}
+
+.journal-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+}
+
+.journal-day {
+    display: flex;
+    min-width: 0;
+    min-height: 76px;
+    padding: 7px 1px 5px;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: var(--night);
+    color: var(--muted);
+}
+
+.journal-day.has-activity {
+    border-bottom: 3px solid var(--cyan);
+    color: var(--ink);
+    cursor: pointer;
+}
+
+.journal-day:disabled { opacity: .7; }
+.journal-day.is-today { border-top: 2px solid var(--lilac); }
+.journal-weekday { font-size: 10px; }
+.journal-day-number { font: 600 18px Bahnschrift, 'Arial Narrow', sans-serif; }
+.journal-day-count { font: 10px Consolas, monospace; }
+.journal-today-label { color: var(--lilac); font-size: 8px; }
+
+.journal-summary {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+}
+
+.journal-summary > summary { cursor: pointer; color: var(--cyan); }
+.journal-note, .journal-meta { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.journal-muscle { display: grid; grid-template-columns: 1fr auto minmax(74px, auto); gap: 12px; padding: 4px 0; }
+.journal-muscle > small { color: var(--muted); text-align: right; }
+.journal-muscle > span { overflow-wrap: anywhere; }
+.journal-warning, .journal-error { color: var(--danger); font-size: 13px; overflow-wrap: anywhere; }
+
+.journal-sheet { min-width: 0; }
+.journal-occurrence { margin: 8px 0; padding: 10px; background: var(--night); border: 1px solid var(--line); border-radius: 6px; }
+.journal-occurrence.is-superset { border-left: 3px solid var(--lilac); }
+.journal-occurrence > h3 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.journal-meta { margin: 5px 0; overflow-wrap: anywhere; }
+.journal-sets { margin: 8px 0 0; padding-left: 24px; font: 13px/1.7 Consolas, monospace; }
+.journal-layout-row { margin: 6px 0; font-size: 14px; overflow-wrap: anywhere; }
+.journal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.journal-action { min-height: 40px; padding: 8px 12px; border: 1px solid var(--cyan); border-radius: 5px; background: var(--panel); color: var(--cyan); cursor: pointer; }
+.journal-action:disabled { opacity: .55; cursor: wait; }
+.journal-day:focus-visible, .journal-action:focus-visible, .journal-summary > summary:focus-visible { outline: 2px solid var(--lilac); outline-offset: 2px; }

@@ -12,6 +12,30 @@ function createJournal() {
     };
 }
 
+test('a pre-start layout survives reload, is isolated by account and clears only after start acknowledgement', async () => {
+    const journal = createJournal();
+    const layout = [{ id: 'one', type: 'single', exerciseIds: ['press'] }];
+    const storage = {
+        async getActiveAscendSession() { return null; },
+        async startAscendSession(request) {
+            return { session: { id: request.sessionId, date: request.date, layout: request.layout, status: 'active' }, goals: [], workouts: [] };
+        }
+    };
+    const options = { storage, journal, userId: 'draft-user', deployId: 'demo' };
+    const first = createSessionController(options);
+    await first.load();
+    await first.savePlannerDraft(layout);
+    const resumed = createSessionController(options);
+    await resumed.load();
+    assert.deepEqual(resumed.plannerDraft, layout);
+    const other = createSessionController({ ...options, userId: 'someone-else' });
+    await other.load();
+    assert.deepEqual(other.plannerDraft, []);
+    await resumed.start('2026-01-02', layout);
+    assert.deepEqual(resumed.plannerDraft, []);
+    assert.equal(await journal.get('ascend:preview-demo:draft-user:planner'), null);
+});
+
 function createStorage(journal) {
     const saved = new Map();
     const snapshot = {

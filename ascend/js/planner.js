@@ -1,5 +1,14 @@
 // Convert saved templates and edit regular/superset session groups.
 
+/** Refuse replacing an unfinished session or an operation awaiting acknowledgement. */
+export function assertLayoutLoadAllowed(controller) {
+    if (controller.busy) throw new Error('A session operation is in progress.');
+    if (controller.pending) throw new Error('Resolve the pending session operation first.');
+    if (['active', 'review'].includes(controller.snapshot?.session.status)) {
+        throw new Error('Finish the current session before loading another layout.');
+    }
+}
+
 /**
  * Convert a saved template into groups without planned set counts.
  * @param {object} template

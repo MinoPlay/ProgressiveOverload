@@ -4,14 +4,18 @@ import { SupabaseAuth } from '../../js/supabase-auth.js';
 import { getSupabaseClient } from '../../js/supabase-client.js';
 import { Storage } from '../../js/storage.js';
 import { isSupabaseConfigured } from '../../js/config.js';
-import { calculateVolume } from './volume.js';
 import { describeLevel } from './progression.js';
 import { createSessionController } from './session-controller.js';
 import { openPendingJournal } from './pending-journal.js';
 import { createTrainingView } from './workout.js';
+import { createJournalView } from './journal.js';
+import { createLibraryView } from './library.js';
+import { createAnalyticsView } from './analytics.js';
+import { button, element } from './ui.js';
+import { getWeekStart } from '../../js/utils.js';
 
 const state = {
-    activeScreen: 'training',
+    activeScreen: localStorage.getItem('ascend:screen') || 'training',
     exercises: [],
     templates: [],
     workouts: [],
@@ -24,7 +28,13 @@ const state = {
     progressionRequest: 0,
     toastTimer: null,
     controller: null,
-    trainingView: null
+    trainingView: null,
+    journalView: null,
+    libraryView: null,
+    analyticsView: null,
+    journalMode: 'records',
+    journalLoadPromise: null,
+    weekWorkouts: []
 };
 
 const authView = document.getElementById('auth-view');
@@ -50,7 +60,10 @@ function showView(view) {
 }
 
 function renderScreen(name) {
+    if (!['training', 'journal', 'library', 'system'].includes(name)) name = 'training';
     state.activeScreen = name;
+    if (name !== 'journal') state.analyticsView?.dispose();
+    localStorage.setItem('ascend:screen', name);
     document.querySelectorAll('.screen').forEach(screen => {
         screen.hidden = screen.id !== `${name}-view`;
     });
@@ -63,92 +76,30 @@ function renderScreen(name) {
 }
 
 function renderJournal() {
-    const list = document.getElementById('journal-list');
-    const empty = document.getElementById('journal-empty');
-    list.replaceChildren();
-    if (state.journalStatus !== 'ready') {
-        empty.hidden = false;
-        empty.textContent = state.journalStatus === 'error'
-            ? `Could not load workout history: ${state.journalError}`
-            : 'Loading workout history…';
-        return;
+    const records = document.getElementById('journal-records');
+    const analytics = document.getElementById('journal-analytics');
+    records.hidden = state.journalMode !== 'records';
+    analytics.hidden = state.journalMode === 'records';
+    document.querySelectorAll('[data-journal-mode]').forEach(control => {
+        control.setAttribute('aria-pressed', String(control.dataset.journalMode === state.journalMode));
+    });
+    if (state.journalMode === 'records') {
+        state.analyticsView?.dispose();
+        state.journalView?.render({ onRetry: () => loadJournal(true) });
     }
-
-    const exerciseById = new Map(state.exercises.map(exercise => [exercise.id, exercise]));
-    const byDate = new Map();
-    state.workouts.forEach(workout => {
-        const exercise = exerciseById.get(workout.exerciseId);
-        if (!exercise) return;
-        if (!byDate.has(workout.date)) byDate.set(workout.date, new Map());
-        const exercises = byDate.get(workout.date);
-        if (!exercises.has(exercise.id)) exercises.set(exercise.id, { exercise, sets: [] });
-        exercises.get(exercise.id).sets.push(workout);
-    });
-
-    [...byDate.entries()].sort(([a], [b]) => b.localeCompare(a)).forEach(([date, exercises]) => {
-        const heading = document.createElement('p');
-        heading.className = 'record-day';
-        heading.textContent = new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
-            weekday: 'short',
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric'
-        }).toUpperCase();
-        list.append(heading);
-
-        exercises.forEach(({ exercise, sets }) => {
-            const card = document.createElement('article');
-            card.className = 'record-card';
-            const details = document.createElement('div');
-            const title = document.createElement('strong');
-            title.textContent = exercise.name;
-            const setSummary = document.createElement('small');
-            setSummary.textContent = `${sets.length} set${sets.length === 1 ? '' : 's'} · ${sets.reduce((sum, set) => sum + set.reps, 0)} reps`;
-            details.append(title, setSummary);
-            const volume = document.createElement('span');
-            volume.className = 'record-volume';
-            try {
-                const { metric, total } = calculateVolume(exercise, sets);
-                volume.textContent = metric === 'reps'
-                    ? `${total} reps`
-                    : `${total.toLocaleString()} kg·reps`;
-            } catch {
-                volume.textContent = 'VOLUME UNAVAILABLE';
-                volume.classList.add('is-unavailable');
-            }
-            card.append(details, volume);
-            list.append(card);
-        });
-    });
-    empty.textContent = 'No saved workouts yet.';
-    empty.hidden = byDate.size > 0;
+    else if (state.activeScreen !== 'journal') state.analyticsView?.dispose();
+    else if (state.journalStatus === 'ready') state.analyticsView?.render(state.journalMode);
+    else {
+        analytics.replaceChildren(element('p', state.journalStatus === 'error' ? 'training-error' : 'muted',
+            state.journalStatus === 'error' ? `Could not load history: ${state.journalError}` : 'Loading training history…'));
+        if (state.journalStatus === 'error') {
+            analytics.append(button('Retry', 'training-button', () => loadJournal(true)));
+        }
+    }
 }
 
 function renderLibrary() {
-    const query = document.getElementById('exercise-search').value.trim().toLocaleLowerCase();
-    const list = document.getElementById('exercise-list');
-    const empty = document.getElementById('exercise-empty');
-    list.replaceChildren();
-
-    const matches = state.exercises.filter(exercise =>
-        `${exercise.name} ${exercise.muscle} ${exercise.equipmentType}`.toLocaleLowerCase().includes(query)
-    );
-    matches.forEach(exercise => {
-        const card = document.createElement('article');
-        card.className = 'exercise-card';
-        const details = document.createElement('div');
-        const title = document.createElement('strong');
-        title.textContent = exercise.name;
-        const description = document.createElement('small');
-        description.textContent = `${exercise.muscle} · ${exercise.equipmentType}`;
-        details.append(title, description);
-        const metric = document.createElement('span');
-        metric.className = 'record-volume';
-        metric.textContent = exercise.requiresWeight ? 'KG·REPS' : 'REPS';
-        card.append(details, metric);
-        list.append(card);
-    });
-    empty.hidden = matches.length > 0;
+    state.libraryView?.render();
 }
 
 function renderPlans() {
@@ -167,7 +118,11 @@ function renderPlans() {
         const description = document.createElement('small');
         description.textContent = `${template.rows.length} training group${template.rows.length === 1 ? '' : 's'}`;
         details.append(title, description);
-        card.append(sigil, details);
+        const manage = button('Manage', 'training-button', () => {
+            renderScreen('library');
+            state.libraryView?.render();
+        }, `Manage ${template.name}`);
+        card.append(sigil, details, manage);
         list.append(card);
     });
     empty.hidden = state.templates.length > 0;
@@ -397,7 +352,21 @@ function updateSharedDataSnapshot() {
     renderData();
 }
 
-async function loadJournal() {
+async function loadJournal(force = false) {
+    if (state.journalLoadPromise) return state.journalLoadPromise;
+    if (!force && state.journalStatus === 'ready') {
+        renderJournal();
+        return state.workouts;
+    }
+    state.journalLoadPromise = fetchJournal();
+    try {
+        return await state.journalLoadPromise;
+    } finally {
+        state.journalLoadPromise = null;
+    }
+}
+
+async function fetchJournal() {
     const request = ++state.journalRequest;
     state.journalStatus = 'loading';
     renderJournal();
@@ -406,12 +375,124 @@ async function loadJournal() {
         if (request !== state.journalRequest || accountChanged) return;
         state.workouts = workouts;
         state.journalStatus = 'ready';
+        state.journalError = '';
     } catch (error) {
         if (request !== state.journalRequest || accountChanged) return;
         state.journalStatus = 'error';
         state.journalError = error.message;
     }
     renderJournal();
+    return state.workouts;
+}
+
+async function loadTrainingWeek() {
+    const now = new Date();
+    state.weekWorkouts = await Storage.getWorkoutsInRange(getWeekStart(now), now);
+    state.trainingView?.render();
+}
+
+async function loadLayout(groups, warnings = []) {
+    if (!state.trainingView) throw new Error('Training is unavailable. Reload before loading a plan.');
+    const loaded = await state.trainingView.loadLayout(groups, warnings);
+    if (loaded) {
+        renderScreen('training');
+        showToast(warnings.length ? 'Layout loaded. Review the pairing warnings before starting.' : 'Layout loaded. Review it before starting.');
+    }
+    return loaded;
+}
+
+async function sharedDataChanged() {
+    updateSharedDataSnapshot();
+    state.journalStatus = 'not-loaded';
+    await loadTrainingWeek();
+    if (state.activeScreen === 'journal') await loadJournal();
+}
+
+function initializeDataViews() {
+    state.libraryView = createLibraryView({
+        root: document.getElementById('library-view'),
+        storage: Storage,
+        getExercises: () => state.exercises,
+        getTemplates: () => state.templates,
+        getSession: () => state.controller?.snapshot,
+        onChanged: sharedDataChanged,
+        onLoadLayout: loadLayout,
+        notify: showToast
+    });
+    state.journalView = createJournalView({
+        root: document.getElementById('journal-records'),
+        getExercises: () => state.exercises,
+        getWorkouts: () => state.workouts,
+        getStatus: () => state.journalStatus,
+        getError: () => state.journalError,
+        onRetry: () => loadJournal(true),
+        onLoadLayout: loadLayout,
+        onSavePlan: groups => state.libraryView.savePlan(groups),
+        notify: showToast
+    });
+    state.analyticsView = createAnalyticsView({
+        root: document.getElementById('journal-analytics'),
+        getExercises: () => state.exercises,
+        getWorkouts: () => state.workouts,
+        preferenceKey: `ascend:analytics:${SupabaseAuth.getUserId()}`,
+        notify: showToast
+    });
+}
+
+function initializeAppControls() {
+    const theme = document.getElementById('ascend-theme');
+    theme.value = localStorage.getItem('ascend:theme') || 'dark';
+    document.documentElement.dataset.ascendTheme = theme.value;
+    theme.addEventListener('change', () => {
+        localStorage.setItem('ascend:theme', theme.value);
+        document.documentElement.dataset.ascendTheme = theme.value;
+        if (state.activeScreen === 'journal') renderJournal();
+    });
+    let installPrompt = null;
+    const install = document.getElementById('ascend-install');
+    window.addEventListener('beforeinstallprompt', event => {
+        event.preventDefault();
+        installPrompt = event;
+        install.hidden = false;
+    });
+    install.addEventListener('click', async () => {
+        if (!installPrompt) return;
+        try {
+            await installPrompt.prompt();
+            await installPrompt.userChoice;
+            installPrompt = null;
+            install.hidden = true;
+        } catch (error) {
+            showToast(`Could not install: ${error.message}`, true);
+        }
+    });
+    window.addEventListener('appinstalled', () => { install.hidden = true; });
+    document.getElementById('ascend-refresh').addEventListener('click', async event => {
+        if (state.controller?.busy) {
+            showToast('Wait for the current operation before refreshing.', true);
+            return;
+        }
+        const control = event.currentTarget;
+        control.disabled = true;
+        try {
+            await state.controller?.draftWrite;
+            const deployId = DeployEnv.currentDeployId();
+            const ownCache = new RegExp(`^ascend-${deployId ? `preview-${deployId}` : 'main'}-(static|cdn)-v[^-]*$`);
+            if ('caches' in window) {
+                await Promise.all((await caches.keys()).filter(key => ownCache.test(key)).map(key => caches.delete(key)));
+            }
+            if ('serviceWorker' in navigator) {
+                const ownScope = new URL('../', import.meta.url).href;
+                await Promise.all((await navigator.serviceWorker.getRegistrations())
+                    .filter(registration => registration.scope === ownScope)
+                    .map(registration => registration.unregister()));
+            }
+            window.location.reload();
+        } catch (error) {
+            control.disabled = false;
+            showToast(`Could not refresh app: ${error.message}`, true);
+        }
+    });
 }
 
 document.getElementById('sign-in-form').addEventListener('submit', async event => {
@@ -436,6 +517,7 @@ document.getElementById('sign-out').addEventListener('click', async () => {
         await SupabaseAuth.signOut();
         state.controller = null;
         state.trainingView = null;
+        document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
         state.exercises = [];
         state.templates = [];
         state.workouts = [];
@@ -454,12 +536,25 @@ document.querySelectorAll('[data-screen]').forEach(button => {
     button.addEventListener('click', () => {
         renderScreen(button.dataset.screen);
         if (button.dataset.screen === 'journal') loadJournal();
+        if (button.dataset.screen === 'library') renderLibrary();
         if (button.dataset.screen === 'system') loadProgression();
         window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 });
 
-document.getElementById('exercise-search').addEventListener('input', renderLibrary);
+document.querySelectorAll('[data-journal-mode]').forEach(control => {
+    control.addEventListener('click', () => {
+        state.journalMode = control.dataset.journalMode;
+        loadJournal();
+    });
+});
+
+for (const eventName of ['exercisesUpdated', 'templatesUpdated', 'workoutsUpdated']) {
+    window.addEventListener(eventName, () => {
+        if (!SupabaseAuth.isAuthenticated() || accountChanged) return;
+        sharedDataChanged().catch(error => showToast(`Could not update shared views: ${error.message}`, true));
+    });
+}
 
 document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState !== 'visible' || !SupabaseAuth.isAuthenticated()) return;
@@ -499,6 +594,7 @@ async function initialize() {
             return;
         }
         await loadSharedData();
+        initializeDataViews();
         try {
             const journal = await openPendingJournal();
             state.controller = createSessionController({
@@ -506,7 +602,18 @@ async function initialize() {
                 journal,
                 userId: SupabaseAuth.getUserId(),
                 deployId: DeployEnv.currentDeployId(),
-                onChange: () => state.trainingView?.render()
+                onChange: () => {
+                    state.trainingView?.render();
+                    const snapshot = state.controller?.snapshot;
+                    const version = snapshot ? `${snapshot.session.id}:${snapshot.session.revision}:${snapshot.session.status}` : '';
+                    if (version && version !== sessionVersion) {
+                        sessionVersion = version;
+                        state.journalRequest++;
+                        state.journalStatus = 'not-loaded';
+                        loadTrainingWeek().catch(error => showToast(`Could not load weekly training: ${error.message}`, true));
+                        if (snapshot.session.status === 'completed') loadProgression();
+                    }
+                }
             });
             state.trainingView = createTrainingView({
                 root: document.getElementById('training-view'),
@@ -519,7 +626,14 @@ async function initialize() {
                 onReviewHistory: () => {
                     renderScreen('system');
                     loadProgression();
-                }
+                },
+                getHistory: async () => {
+                    await loadJournal();
+                    if (state.journalStatus !== 'ready') throw new Error(state.journalError || 'History is not ready.');
+                    return state.workouts;
+                },
+                getWeekWorkouts: () => state.weekWorkouts,
+                onSavePlan: groups => state.libraryView.savePlan(groups)
             });
             await state.controller.load();
         } catch (error) {
@@ -532,14 +646,20 @@ async function initialize() {
             training.append(message);
         }
         await loadProgression();
+        await loadTrainingWeek();
         showView('app');
         renderScreen(state.activeScreen);
+        if (state.activeScreen === 'journal') loadJournal();
+        if (state.activeScreen === 'library') renderLibrary();
     } catch (error) {
         showView('auth');
         authMessage.classList.add('is-error');
         authMessage.textContent = `Could not connect to your account: ${error.message}`;
     }
 }
+
+let sessionVersion = '';
+initializeAppControls();
 
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js', { scope: './' })

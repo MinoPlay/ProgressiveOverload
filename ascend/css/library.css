@@ -1,0 +1,65 @@
+/* Compact catalog and nested-plan editing in Ascend's existing palette. */
+
+.library-tabs, .library-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.library-tabs { margin: 0 0 14px; }
+.library-panel > .training-button { margin-bottom: 12px; }
+.library-filters { margin-bottom: 12px; }
+.library-results, .library-plan-rows { display: grid; gap: 8px; }
+
+.library-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 8px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.library-card-info { flex: 1 1 150px; min-width: 0; }
+.library-card h3 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.library-note { margin: 5px 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.library-actions .button-primary { margin: 0; }
+.library-danger { color: var(--danger); }
+.library-form, .library-fields { min-width: 0; }
+.library-fields { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; }
+.library-fields:disabled { opacity: .65; }
+.library-field { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
+.library-field input, .library-field select { width: 100%; min-width: 0; font: inherit; color: var(--ink); }
+.library-field select { background: var(--night); }
+.library-field select:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.library-form .training-error:empty { display: none; }
+
+.library-plan-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.library-row-number { min-width: 18px; padding-top: 6px; font: 12px Consolas, monospace; color: var(--cyan); }
+.library-row-content { display: grid; gap: 6px; min-width: 0; flex: 1; }
+.library-exercise-swap {
+    width: 100%;
+    padding: 6px 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: var(--line);
+    text-underline-offset: 4px;
+}

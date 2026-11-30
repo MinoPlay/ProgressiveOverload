@@ -10,6 +10,7 @@
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="css/app.css">
     <script src="../js/deploy-env.js"></script>
+    <script>document.documentElement.dataset.ascendTheme = localStorage.getItem('ascend:theme') || 'dark';</script>
 </head>
 <body>
     <div class="app-frame">
@@ -66,8 +67,13 @@
                     <p class="eyebrow">SHARED HISTORY · READ ONLY</p>
                     <h1 id="journal-title">Training<br><em>records.</em></h1>
                     <p class="intro-copy">Saved sets from both apps. Historical records are never edited here.</p>
-                    <div id="journal-list" class="record-list"></div>
-                    <p id="journal-empty" class="empty-note" role="status" hidden></p>
+                    <div class="filter-chips" role="group" aria-label="Journal view">
+                        <button class="filter-chip" type="button" data-journal-mode="records" aria-pressed="true">Records</button>
+                        <button class="filter-chip" type="button" data-journal-mode="statistics" aria-pressed="false">Statistics</button>
+                        <button class="filter-chip" type="button" data-journal-mode="rankings" aria-pressed="false">Rankings</button>
+                    </div>
+                    <div id="journal-records"></div>
+                    <div id="journal-analytics" hidden></div>
                 </section>
 
                 <section id="library-view" class="screen" aria-labelledby="library-title" hidden>
@@ -96,6 +102,17 @@
                         <p class="eyebrow">SAVED PLANS</p>
                         <div id="plan-list" class="plan-list"></div>
                         <p id="plan-empty" class="empty-note" hidden>No saved plans yet. Existing plans will appear here.</p>
+                    </div>
+                    <div class="system-panel app-preferences">
+                        <p class="eyebrow">APP PREFERENCES</p>
+                        <label for="ascend-theme">Appearance</label>
+                        <select id="ascend-theme" class="training-select">
+                            <option value="dark">Dark</option>
+                            <option value="light">Light</option>
+                        </select>
+                        <button id="ascend-install" class="training-button" type="button" hidden>Install Ascend</button>
+                        <button id="ascend-refresh" class="training-button" type="button">Refresh app</button>
+                        <p class="muted">Refreshes only this Ascend version. Saved input and pending session operations stay on this device.</p>
                     </div>
                     <button class="text-action" type="button" data-screen="journal">Review saved workout history <span aria-hidden="true">→</span></button>
                 </section>

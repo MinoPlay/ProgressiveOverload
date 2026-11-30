@@ -52,28 +52,19 @@
 .journal-day-count { font: 10px Consolas, monospace; }
 .journal-today-label { color: var(--lilac); font-size: 8px; }
 
-.journal-summary {
-    margin-top: 10px;
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
-    font-size: 12px;
-}
-
-.journal-summary > summary { cursor: pointer; color: var(--cyan); }
 .journal-note, .journal-meta { color: var(--muted); font-size: 12px; line-height: 1.5; }
-.journal-muscle { display: grid; grid-template-columns: 1fr auto minmax(74px, auto); gap: 12px; padding: 4px 0; }
-.journal-muscle > small { color: var(--muted); text-align: right; }
-.journal-muscle > span { overflow-wrap: anywhere; }
 .journal-warning, .journal-error { color: var(--danger); font-size: 13px; overflow-wrap: anywhere; }
 
 .journal-sheet { min-width: 0; }
-.journal-occurrence { margin: 8px 0; padding: 10px; background: var(--night); border: 1px solid var(--line); border-radius: 6px; }
-.journal-occurrence.is-superset { border-left: 3px solid var(--lilac); }
-.journal-occurrence > h3 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.journal-occurrence { margin: 6px 0; padding: 8px; background: var(--night); border: 1px solid var(--line); border-radius: 6px; }
+.journal-occurrence > h3 { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.journal-superset { margin: 6px 0; padding: 6px; border: 1px solid var(--lilac); border-left-width: 3px; border-radius: 6px; }
+.journal-superset-label { margin: 0 0 4px; color: var(--lilac); font: 10px Consolas, monospace; text-transform: uppercase; }
+.journal-superset .journal-occurrence { margin: 0; border: 0; border-radius: 0; }
+.journal-superset .journal-occurrence + .journal-occurrence { border-top: 1px solid var(--line); }
 .journal-meta { margin: 5px 0; overflow-wrap: anywhere; }
-.journal-sets { margin: 8px 0 0; padding-left: 24px; font: 13px/1.7 Consolas, monospace; }
-.journal-layout-row { margin: 6px 0; font-size: 14px; overflow-wrap: anywhere; }
+.journal-sets { display: flex; flex-wrap: wrap; gap: 3px 22px; margin: 5px 0 0; padding-left: 20px; font: 12px/1.5 Consolas, monospace; }
 .journal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .journal-action { min-height: 40px; padding: 8px 12px; border: 1px solid var(--cyan); border-radius: 5px; background: var(--panel); color: var(--cyan); cursor: pointer; }
 .journal-action:disabled { opacity: .55; cursor: wait; }
-.journal-day:focus-visible, .journal-action:focus-visible, .journal-summary > summary:focus-visible { outline: 2px solid var(--lilac); outline-offset: 2px; }
+.journal-day:focus-visible, .journal-action:focus-visible { outline: 2px solid var(--lilac); outline-offset: 2px; }

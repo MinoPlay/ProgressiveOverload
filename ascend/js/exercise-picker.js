@@ -9,20 +9,22 @@ import { element, button, openDialog } from './ui.js';
 export { filterExercises };
 
 /** Render compact filter chips and search, preserving the caller's filter state. */
-export function createFilters({ root, exercises, filters, onChange }) {
+export function createFilters({ root, exercises, filters, onChange, searchable = true }) {
     root.replaceChildren();
-    const searchLabel = element('label', 'search-label', 'Find an exercise');
-    const search = element('input', 'search-input');
-    search.type = 'search';
-    search.value = filters.query || '';
-    search.placeholder = 'Name, muscle or equipment';
-    search.setAttribute('aria-label', 'Find an exercise');
-    search.addEventListener('input', () => {
-        filters.query = search.value;
-        onChange();
-    });
-    searchLabel.append(search);
-    root.append(searchLabel);
+    if (searchable) {
+        const searchLabel = element('label', 'search-label', 'Find an exercise');
+        const search = element('input', 'search-input');
+        search.type = 'search';
+        search.value = filters.query || '';
+        search.placeholder = 'Name, muscle or equipment';
+        search.setAttribute('aria-label', 'Find an exercise');
+        search.addEventListener('input', () => {
+            filters.query = search.value;
+            onChange();
+        });
+        searchLabel.append(search);
+        root.append(searchLabel);
+    }
     function row(name, options, field) {
         const group = element('div', 'filter-chips exercise-categories');
         group.setAttribute('role', 'group');
@@ -31,7 +33,7 @@ export function createFilters({ root, exercises, filters, onChange }) {
         options.forEach(([value, label]) => {
             const chip = createExerciseChip(value, label, () => {
                 filters[field] = filters[field] === value ? '' : value;
-                createFilters({ root, exercises, filters, onChange });
+                createFilters({ root, exercises, filters, onChange, searchable });
                 onChange();
             });
             chip.setAttribute('aria-pressed', String(filters[field] === value));
@@ -44,7 +46,7 @@ export function createFilters({ root, exercises, filters, onChange }) {
     row('Muscle group', muscles.map(muscle => [muscle, muscle[0].toUpperCase() + muscle.slice(1)]), 'muscle');
     root.append(button('Reset filters', 'text-action', () => {
         Object.assign(filters, { query: '', equipment: '', muscle: '' });
-        createFilters({ root, exercises, filters, onChange });
+        createFilters({ root, exercises, filters, onChange, searchable });
         onChange();
     }));
 }

@@ -78,4 +78,13 @@ test('category filters show accessible icons and retain toggle and reset behavio
     root.children.at(-1).listeners.click();
     assert.deepEqual(filters, { equipment: '', muscle: '', query: '' });
     assert.equal(changes, 4);
+    createFilters({ root, exercises, filters, onChange: () => changes++, searchable: false });
+    const hasSearch = () => root.children.some(node => node.tagName === 'label');
+    assert.equal(hasSearch(), false);
+    findChip('Dumbbell').listeners.click();
+    assert.equal(hasSearch(), false);
+    assert.equal(findChip('Dumbbell').attributes['aria-pressed'], 'true');
+    root.children.at(-1).listeners.click();
+    assert.equal(hasSearch(), false);
+    assert.deepEqual(filters, { equipment: '', muscle: '', query: '' });
 });

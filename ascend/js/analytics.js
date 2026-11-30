@@ -91,46 +91,13 @@ function trophy() {
 }
 
 /**
- * Create lazy Chart.js analytics without fetching or mutating the shared history.
- * The parent calls render after history/theme changes and dispose when leaving.
- * @param {{root: HTMLElement, getExercises: Function, getWorkouts: Function, notify: Function, preferenceKey: string}} options
- * @returns {{render: Function, dispose: Function}}
+ * Create themed charts shared by Train and Statistics, cancelling stale renders.
+ * @param {{root: HTMLElement, getPoints?: Function}} options
+ * @returns {{draw: Function, destroyWithin: Function, dispose: Function}}
  */
-export function createAnalyticsView({ root, getExercises, getWorkouts, notify, preferenceKey }) {
-    let saved = {};
-    try {
-        saved = JSON.parse(localStorage.getItem(preferenceKey) || '{}') || {};
-    } catch {
-        saved = {};
-    }
-    const valid = (value, options, fallback) => options.includes(value) ? value : fallback;
-    const state = {
-        period: valid(saved.period, ['weekly', 'monthly', 'overall'], 'weekly'),
-        offsets: { weekly: 0, monthly: 0 },
-        metric: valid(saved.metric, ['relative', 'weight', 'reps'], 'relative'),
-        chartType: valid(saved.chartType, ['line', 'bar'], 'line'),
-        points: saved.points !== false,
-        trend: saved.trend === true,
-        scope: valid(saved.scope, ['exercise', 'muscle'], 'exercise'),
-        exerciseId: typeof saved.exerciseId === 'string' ? saved.exerciseId : '',
-        progressMuscle: typeof saved.progressMuscle === 'string' ? saved.progressMuscle : '',
-        rankingMode: valid(saved.rankingMode, ['exercises', 'supersets'], 'exercises'),
-        rankingPeriod: valid(saved.rankingPeriod, PERIODS.map(([value]) => value), 'all'),
-        rankingMuscle: typeof saved.rankingMuscle === 'string' ? saved.rankingMuscle : '',
-        search: ''
-    };
+export function createChartRenderer({ root, getPoints = () => true }) {
     const charts = new Map();
-    const dialogs = new Set();
     let generation = 0;
-    let mode = 'statistics';
-
-    function save() {
-        try {
-            localStorage.setItem(preferenceKey, JSON.stringify(state));
-        } catch {
-            notify?.('Analytics preferences could not be saved.');
-        }
-    }
 
     function destroyWithin(container) {
         charts.forEach((chart, canvas) => {
@@ -145,8 +112,6 @@ export function createAnalyticsView({ root, getExercises, getWorkouts, notify, p
         generation++;
         charts.forEach(chart => chart.destroy());
         charts.clear();
-        dialogs.forEach(sheet => sheet.close());
-        dialogs.clear();
     }
 
     function colors() {
@@ -182,7 +147,7 @@ export function createAnalyticsView({ root, getExercises, getWorkouts, notify, p
                 borderColor: palette.series[index % palette.series.length],
                 backgroundColor: type === 'bar' ? palette.series[index % palette.series.length] : 'transparent',
                 borderWidth: 2,
-                pointRadius: state.points ? 3 : 0,
+                pointRadius: getPoints() ? 3 : 0,
                 pointHitRadius: 12,
                 tension: 0.2,
                 ...(mixed ? { yAxisID: index === 0 ? 'y' : 'y1' } : {})
@@ -246,12 +211,63 @@ export function createAnalyticsView({ root, getExercises, getWorkouts, notify, p
             status.className = 'analytics-error';
             status.setAttribute('role', 'alert');
             status.textContent = error.message || 'Chart could not render.';
-            host.append(button('Retry chart', 'analytics-chip', () => {
+            host.append(status, button('Retry chart', 'analytics-chip', () => {
                 destroyWithin(host);
                 host.replaceChildren();
                 void draw(host, type, labels, datasets, { radar, trend });
             }));
         }
+    }
+
+    return { draw, destroyWithin, dispose };
+}
+
+/**
+ * Create lazy Chart.js analytics without fetching or mutating the shared history.
+ * The parent calls render after history/theme changes and dispose when leaving.
+ * @param {{root: HTMLElement, getExercises: Function, getWorkouts: Function, notify: Function, preferenceKey: string}} options
+ * @returns {{render: Function, dispose: Function}}
+ */
+export function createAnalyticsView({ root, getExercises, getWorkouts, notify, preferenceKey }) {
+    let saved = {};
+    try {
+        saved = JSON.parse(localStorage.getItem(preferenceKey) || '{}') || {};
+    } catch {
+        saved = {};
+    }
+    const valid = (value, options, fallback) => options.includes(value) ? value : fallback;
+    const state = {
+        period: valid(saved.period, ['weekly', 'monthly', 'overall'], 'weekly'),
+        offsets: { weekly: 0, monthly: 0 },
+        metric: valid(saved.metric, ['relative', 'weight', 'reps'], 'relative'),
+        chartType: valid(saved.chartType, ['line', 'bar'], 'line'),
+        points: saved.points !== false,
+        trend: saved.trend === true,
+        scope: valid(saved.scope, ['exercise', 'muscle'], 'exercise'),
+        exerciseId: typeof saved.exerciseId === 'string' ? saved.exerciseId : '',
+        progressMuscle: typeof saved.progressMuscle === 'string' ? saved.progressMuscle : '',
+        rankingMode: valid(saved.rankingMode, ['exercises', 'supersets'], 'exercises'),
+        rankingPeriod: valid(saved.rankingPeriod, PERIODS.map(([value]) => value), 'all'),
+        rankingMuscle: typeof saved.rankingMuscle === 'string' ? saved.rankingMuscle : '',
+        search: ''
+    };
+    const renderer = createChartRenderer({ root, getPoints: () => state.points });
+    const { draw, destroyWithin } = renderer;
+    const dialogs = new Set();
+    let mode = 'statistics';
+
+    function save() {
+        try {
+            localStorage.setItem(preferenceKey, JSON.stringify(state));
+        } catch {
+            notify?.('Analytics preferences could not be saved.');
+        }
+    }
+
+    function dispose() {
+        renderer.dispose();
+        dialogs.forEach(sheet => sheet.close());
+        dialogs.clear();
     }
 
     function chartHost(parent) {

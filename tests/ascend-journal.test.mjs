@@ -101,7 +101,7 @@ test('weeks cross year boundaries, retain seven Monday-Sunday tiles, and skip em
     assert.equal(result[0].days[6].exerciseCount, 1);
 });
 
-test('muscle summaries count date/exercise occurrences, compare the prior displayed week, and retain unresolved sets', () => {
+test('week day counts retain unresolved sets without rendering muscle summaries', t => {
     const result = groupTrainingWeeks([
         record('1', 'row', 1),
         record('2', 'row', 2),
@@ -110,12 +110,11 @@ test('muscle summaries count date/exercise occurrences, compare the prior displa
         record('5', 'missing', 3),
         record('6', 'row', 1, { date: '2026-11-09' })
     ], exercises);
-    assert.equal(result[0].muscles.back, 3);
-    assert.equal(result[0].muscles.unresolved, 1);
-    assert.equal(result[0].previousMuscles.back, 1);
-    assert.equal(result[1].previousMuscles, null);
     assert.equal(result[0].days[0].workouts.length, 3);
     assert.equal(result[0].days[0].exerciseCount, 2);
+    const { root, view } = journalFixture(t);
+    view.render();
+    assert.doesNotMatch(root.textContent, /Muscle summary/);
 });
 
 class TestElement {
@@ -170,7 +169,7 @@ test('journal renders status and invokes explicit retry without fetching during 
     assert.equal(retried, 1);
 });
 
-test('day details retain every saved set, unresolved labels, and session/source distinctions', async t => {
+test('compact day details retain every set and occurrence but hide technical identifiers', async t => {
     const workouts = [
         record('1', 'press', 1, { sessionId: 'am', source: 'ascend' }),
         record('2', 'press', 2, { sessionId: 'am', source: 'ascend', reps: 6 }),
@@ -184,9 +183,8 @@ test('day details retain every saved set, unresolved labels, and session/source 
     await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
     assert.equal(findNodes(body, node => node.tagName === 'li').length, 4);
     assert.match(body.textContent, /Unresolved exercise · missing/);
-    assert.match(body.textContent, /Session: am/);
-    assert.match(body.textContent, /Session: pm/);
-    assert.match(body.textContent, /Source: original/);
+    assert.equal(findNodes(body, node => node.tagName === 'article').length, 3);
+    assert.doesNotMatch(body.textContent, /Session:|Source:/);
     assert.match(body.textContent, /20 kg × 6 reps/);
     assert.deepEqual(workouts, before);
 });
@@ -199,12 +197,12 @@ test('unresolved day reuse is blocked with an inline recovery instruction', asyn
     });
     view.render();
     await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
-    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Review day layout')[0].click();
+    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Load')[0].click();
     assert.equal(loaded, false);
     assert.match(body.textContent, /Restore.*Library/);
 });
 
-test('layout actions require review and send layout-only groups to the caller', async t => {
+test('day actions directly send layout-only groups to the caller', async t => {
     let loaded;
     let saved;
     const { body, root, view } = journalFixture(t, {
@@ -214,16 +212,16 @@ test('layout actions require review and send layout-only groups to the caller', 
     view.render();
     await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
     assert.equal(loaded, undefined);
-    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Review day layout')[0].click();
+    assert.equal(findNodes(body, node => node.textContent === 'Review day layout').length, 0);
     assert.equal(saved, undefined);
-    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Load into planner')[0].click();
+    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Load')[0].click();
     assert.equal(loaded.groups.length, 1);
     assert.deepEqual(loaded.groups[0].exerciseIds, ['press']);
     assert.deepEqual(Object.keys(loaded.groups[0]).sort(), ['exerciseIds', 'id', 'type']);
     assert.deepEqual(loaded.warnings, []);
 });
 
-test('failed layout loading keeps one usable review dialog with an inline error and no toast', async t => {
+test('failed layout loading keeps the day dialog usable with an inline error and no toast', async t => {
     let attempts = 0;
     const notifications = [];
     const { body, root, view } = journalFixture(t, {
@@ -235,11 +233,10 @@ test('failed layout loading keeps one usable review dialog with an inline error 
     });
     view.render();
     await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
-    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Review day layout')[0].click();
     const dialogs = findNodes(body, node => node.tagName === 'dialog');
     assert.equal(dialogs.length, 1);
     const review = dialogs[0];
-    const load = findNodes(review, node => node.tagName === 'button' && node.textContent === 'Load into planner')[0];
+    const load = findNodes(review, node => node.tagName === 'button' && node.textContent === 'Load')[0];
     await load.click();
     assert.equal(review.open, true);
     assert.match(review.textContent, /Finish your active session/);
@@ -251,15 +248,42 @@ test('failed layout loading keeps one usable review dialog with an inline error 
     assert.equal(findNodes(body, node => node.tagName === 'dialog').length, 0);
 });
 
-test('declining a layout replacement keeps the review open and cancellation leaves no hidden day dialog', async t => {
+test('declining replacement keeps the day open and cancellation closes its only dialog', async t => {
     const { body, root, view } = journalFixture(t, { onLoadLayout: () => false });
     view.render();
     await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
-    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Review day layout')[0].click();
-    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Load into planner')[0].click();
+    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Load')[0].click();
     const dialogs = findNodes(body, node => node.tagName === 'dialog');
     assert.equal(dialogs.length, 1);
     assert.equal(dialogs[0].open, true);
     await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Cancel')[0].click();
     assert.equal(findNodes(body, node => node.tagName === 'dialog').length, 0);
+});
+
+test('day details join valid superset pairs without joining different sessions', async t => {
+    const { body, root, view } = journalFixture(t, {
+        getWorkouts: () => [
+            record('1', 'press', 1, { sessionId: 'am', supersetGroupId: 'pair' }),
+            record('2', 'row', 2, { sessionId: 'am', supersetGroupId: 'pair' }),
+            record('3', 'press', 3, { sessionId: 'pm', supersetGroupId: 'pair' }),
+            record('4', 'row', 4, { sessionId: 'evening', supersetGroupId: 'pair' })
+        ]
+    });
+    view.render();
+    await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
+    const pairs = findNodes(body, node => node.className === 'journal-superset');
+    assert.equal(pairs.length, 1);
+    assert.equal(findNodes(pairs[0], node => node.tagName === 'article').length, 2);
+    assert.match(pairs[0].textContent, /Superset/);
+    assert.equal(findNodes(body, node => node.tagName === 'li').length, 4);
+});
+
+test('Save directly opens the existing plan flow without copying saved values', async t => {
+    let saved;
+    const { body, root, view } = journalFixture(t, { onSavePlan: groups => { saved = groups; } });
+    view.render();
+    await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
+    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Save')[0].click();
+    assert.deepEqual(saved.map(group => group.exerciseIds), [['press']]);
+    assert.deepEqual(Object.keys(saved[0]).sort(), ['exerciseIds', 'id', 'type']);
 });

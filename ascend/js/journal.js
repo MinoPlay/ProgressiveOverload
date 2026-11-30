@@ -1,4 +1,4 @@
-// Weekly read-only Journal with explicit whole-day layout review.
+// Compact read-only Journal with whole-day layout reuse.
 
 import { element, button, openDialog } from './ui.js';
 import { buildDayLayout, getDayOccurrences, getOccurrencePairs } from './history-layout.js';
@@ -24,14 +24,11 @@ function readableDate(date) {
 }
 
 /**
- * Aggregate activity weeks newest first with distinct date/exercise muscle counts.
- * Comparisons refer to the prior displayed activity week, even across a gap.
+ * Aggregate activity weeks newest first with distinct exercises per day.
  * @param {Array<object>} workouts
- * @param {Array<object>} exercises
  * @returns {Array<object>}
  */
-export function groupTrainingWeeks(workouts, exercises) {
-    const exerciseById = new Map(exercises.map(exercise => [exercise.id, exercise]));
+export function groupTrainingWeeks(workouts) {
     const weeks = new Map();
     workouts.forEach(workout => {
         const date = workout.date;
@@ -49,19 +46,10 @@ export function groupTrainingWeeks(workouts, exercises) {
     });
     const result = [...weeks.values()].sort((first, second) => second.start.localeCompare(first.start));
     result.forEach(week => {
-        week.muscles = {};
         week.days.forEach(day => {
             const ids = new Set(day.workouts.map(workout => workout.exerciseId));
             day.exerciseCount = ids.size;
-            ids.forEach(id => {
-                const exercise = exerciseById.get(id);
-                const muscle = exercise ? exercise.muscle || 'other' : 'unresolved';
-                week.muscles[muscle] = (week.muscles[muscle] || 0) + 1;
-            });
         });
-    });
-    result.forEach((week, index) => {
-        week.previousMuscles = result[index + 1]?.muscles ?? null;
     });
     return result;
 }
@@ -69,7 +57,7 @@ export function groupTrainingWeeks(workouts, exercises) {
 /**
  * Create the Journal. Fetching, guarded planner replacement and persistence belong to the caller.
  * render({onRetry}) may supply an optional retry callback; onRetry can also be supplied here.
- * Action callback rejections are displayed inline; false keeps review open without an error.
+ * Action callback rejections are displayed inline; false keeps the day open without an error.
  * @param {object} options
  * @returns {{render: Function}}
  */
@@ -83,27 +71,17 @@ export function createJournalView({
         target.hidden = false;
     }
 
-    function reviewDay(day, closeDay, dayError) {
+    function appendDayActions(day, body, close) {
+        const errorMessage = element('p', 'journal-error');
+        errorMessage.setAttribute('role', 'alert');
+        errorMessage.hidden = true;
         let layout;
         try {
             layout = buildDayLayout(day.workouts, getExercises());
         } catch (error) {
-            showFailure(error, dayError);
-            return;
+            showFailure(error, errorMessage);
         }
-        closeDay();
-        const { body, close } = openDialog('Review day layout');
-        body.classList.add('journal-sheet');
-        body.append(element('p', 'journal-note', 'Only exercise order and clear superset pairs are reused. No saved sets, values or goals are copied.'));
-        const exerciseById = new Map(getExercises().map(exercise => [exercise.id, exercise]));
-        layout.groups.forEach(group => {
-            body.append(element('p', 'journal-layout-row',
-                group.exerciseIds.map(id => exerciseById.get(id).name).join(' + ')));
-        });
-        layout.warnings.forEach(warning => body.append(element('p', 'journal-warning', warning)));
-        const errorMessage = element('p', 'journal-error');
-        errorMessage.setAttribute('role', 'alert');
-        errorMessage.hidden = true;
+        layout?.warnings.forEach(warning => body.append(element('p', 'journal-warning', warning)));
         body.append(errorMessage);
         const actions = element('div', 'journal-actions');
         const actionButtons = [];
@@ -123,11 +101,12 @@ export function createJournalView({
                     actionButtons.forEach(control => { control.disabled = false; });
                 }
             });
+            action.disabled = !layout;
             actionButtons.push(action);
             actions.append(action);
         }
-        if (onLoadLayout) addAction('Load into planner', onLoadLayout);
-        if (onSavePlan) addAction('Save as plan', groups => onSavePlan(groups));
+        if (onLoadLayout) addAction('Load', onLoadLayout);
+        if (onSavePlan) addAction('Save', groups => onSavePlan(groups));
         actions.append(button('Cancel', 'journal-action', close));
         body.append(actions);
     }
@@ -138,53 +117,36 @@ export function createJournalView({
         const exerciseById = new Map(getExercises().map(exercise => [exercise.id, exercise]));
         const occurrences = getDayOccurrences(day.workouts);
         const pairs = getOccurrencePairs(occurrences);
-        occurrences.forEach((occurrence, index) => {
+        function occurrenceCard(occurrence, paired) {
             const exercise = exerciseById.get(occurrence.exerciseId);
-            const card = element('article', `journal-occurrence${pairs.has(index) ? ' is-superset' : ''}`);
+            const card = element('article', 'journal-occurrence');
             card.append(element('h3', '', exercise?.name || `Unresolved exercise · ${occurrence.exerciseId || 'missing ID'}`));
-            const identity = [
-                occurrence.source ? `Source: ${occurrence.source}` : 'Source: unspecified',
-                occurrence.sessionId ? `Session: ${occurrence.sessionId}` : 'Session: unspecified'
-            ];
-            if (pairs.has(index)) {
-                const partner = occurrences[pairs.get(index)];
-                identity.push(`Superset with ${exerciseById.get(partner.exerciseId)?.name || partner.exerciseId || 'unresolved exercise'}`);
-            } else if (occurrence.supersetGroupId) {
-                identity.push('Unresolved superset grouping');
+            if (occurrence.supersetGroupId && !paired) {
+                card.append(element('p', 'journal-meta', 'Unresolved superset grouping'));
             }
-            card.append(element('p', 'journal-meta', identity.join(' · ')));
             const sets = element('ol', 'journal-sets');
             occurrence.sets.forEach(set => {
                 const weight = set.weight !== null && set.weight !== undefined ? `${set.weight} kg × ` : '';
                 sets.append(element('li', '', `${weight}${set.reps ?? '—'} reps`));
             });
             card.append(sets);
-            body.append(card);
+            return card;
+        }
+        occurrences.forEach((occurrence, index) => {
+            const partner = pairs.get(index);
+            if (partner !== undefined && partner < index) return;
+            if (partner !== undefined) {
+                const group = element('div', 'journal-superset');
+                group.append(element('p', 'journal-superset-label', 'Superset'),
+                    occurrenceCard(occurrence, true), occurrenceCard(occurrences[partner], true));
+                body.append(group);
+            } else {
+                body.append(occurrenceCard(occurrence, false));
+            }
         });
         if (onLoadLayout || onSavePlan) {
-            const dayError = element('p', 'journal-error');
-            dayError.setAttribute('role', 'alert');
-            dayError.hidden = true;
-            body.append(dayError, button('Review day layout', 'journal-action', () => reviewDay(day, close, dayError)));
+            appendDayActions(day, body, close);
         }
-    }
-
-    function renderSummary(week) {
-        const details = element('details', 'journal-summary');
-        details.append(element('summary', '', 'Muscle summary'));
-        details.append(element('p', 'journal-note', 'Distinct day/exercise counts · compared with the prior displayed week.'));
-        const entries = Object.entries(week.muscles)
-            .sort(([first, a], [second, b]) => b - a || first.localeCompare(second));
-        entries.forEach(([muscle, count]) => {
-            const previous = week.previousMuscles?.[muscle];
-            const delta = previous == null ? 'No prior data' :
-                count === previous ? 'Same' : `${count > previous ? '+' : ''}${count - previous}`;
-            const row = element('div', 'journal-muscle');
-            row.append(element('span', '', muscle), element('strong', '', String(count)), element('small', '', delta));
-            if (previous != null) row.title = `Prior displayed week: ${previous}`;
-            details.append(row);
-        });
-        return details;
     }
 
     function render(options = {}) {
@@ -201,7 +163,7 @@ export function createJournalView({
             }
             return;
         }
-        const weeks = groupTrainingWeeks(getWorkouts(), getExercises());
+        const weeks = groupTrainingWeeks(getWorkouts());
         if (!weeks.length) {
             root.append(element('p', 'journal-note', 'No saved workouts yet. Log a session to see your training weeks.'));
         }
@@ -226,7 +188,7 @@ export function createJournalView({
                 if (isToday) tile.append(element('span', 'journal-today-label', 'Today'));
                 grid.append(tile);
             });
-            section.append(grid, renderSummary(week));
+            section.append(grid);
             root.append(section);
         });
     }

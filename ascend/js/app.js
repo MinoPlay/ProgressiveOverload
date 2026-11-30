@@ -34,7 +34,9 @@ const state = {
     analyticsView: null,
     journalMode: 'records',
     journalLoadPromise: null,
-    weekWorkouts: []
+    weekWorkouts: [],
+    weekStatus: 'not-loaded',
+    weekError: ''
 };
 
 const authView = document.getElementById('auth-view');
@@ -73,6 +75,8 @@ function renderScreen(name) {
         if (active) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
     });
+    if (name === 'training') state.trainingView?.render();
+    else state.trainingView?.dispose();
 }
 
 function renderJournal() {
@@ -100,32 +104,6 @@ function renderJournal() {
 
 function renderLibrary() {
     state.libraryView?.render();
-}
-
-function renderPlans() {
-    const list = document.getElementById('plan-list');
-    const empty = document.getElementById('plan-empty');
-    list.replaceChildren();
-    state.templates.forEach(template => {
-        const card = document.createElement('article');
-        card.className = 'plan-card';
-        const sigil = document.createElement('span');
-        sigil.setAttribute('aria-hidden', 'true');
-        sigil.textContent = '◇';
-        const details = document.createElement('div');
-        const title = document.createElement('strong');
-        title.textContent = template.name;
-        const description = document.createElement('small');
-        description.textContent = `${template.rows.length} training group${template.rows.length === 1 ? '' : 's'}`;
-        details.append(title, description);
-        const manage = button('Manage', 'training-button', () => {
-            renderScreen('library');
-            state.libraryView?.render();
-        }, `Manage ${template.name}`);
-        card.append(sigil, details, manage);
-        list.append(card);
-    });
-    empty.hidden = state.templates.length > 0;
 }
 
 const achievementNames = {
@@ -336,7 +314,6 @@ function renderData() {
     document.getElementById('profile-email').textContent = SupabaseAuth.session?.user?.email || '';
     renderJournal();
     renderLibrary();
-    renderPlans();
     renderProgression();
     state.trainingView?.render();
 }
@@ -387,8 +364,19 @@ async function fetchJournal() {
 
 async function loadTrainingWeek() {
     const now = new Date();
-    state.weekWorkouts = await Storage.getWorkoutsInRange(getWeekStart(now), now);
+    state.weekStatus = 'loading';
     state.trainingView?.render();
+    try {
+        state.weekWorkouts = await Storage.getWorkoutsInRange(getWeekStart(now), now);
+        state.weekStatus = 'ready';
+        state.weekError = '';
+    } catch (error) {
+        state.weekStatus = 'error';
+        state.weekError = error.message;
+        showToast(`Could not load weekly training: ${error.message}`, true);
+    } finally {
+        state.trainingView?.render();
+    }
 }
 
 async function loadLayout(groups, warnings = []) {
@@ -447,6 +435,7 @@ function initializeAppControls() {
         localStorage.setItem('ascend:theme', theme.value);
         document.documentElement.dataset.ascendTheme = theme.value;
         if (state.activeScreen === 'journal') renderJournal();
+        if (state.activeScreen === 'training') state.trainingView?.render();
     });
     let installPrompt = null;
     const install = document.getElementById('ascend-install');
@@ -515,6 +504,7 @@ document.getElementById('sign-in-form').addEventListener('submit', async event =
 document.getElementById('sign-out').addEventListener('click', async () => {
     try {
         await SupabaseAuth.signOut();
+        state.trainingView?.dispose();
         state.controller = null;
         state.trainingView = null;
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
@@ -561,6 +551,7 @@ document.addEventListener('visibilitychange', async () => {
     try {
         await Storage.refreshFromRemote();
         updateSharedDataSnapshot();
+        await loadTrainingWeek();
         if (state.activeScreen === 'journal') await loadJournal();
         if (state.activeScreen === 'system') await loadProgression();
         document.getElementById('connection-state').textContent = 'SYNCED';
@@ -619,7 +610,6 @@ async function initialize() {
                 root: document.getElementById('training-view'),
                 controller: state.controller,
                 getExercises: () => state.exercises,
-                getTemplates: () => state.templates,
                 notify: showToast,
                 isReadyToStart: () => state.progressionStatus === 'ready'
                     && state.progression?.pendingLegacyDays.length === 0,
@@ -633,6 +623,10 @@ async function initialize() {
                     return state.workouts;
                 },
                 getWeekWorkouts: () => state.weekWorkouts,
+                getWeekStatus: () => state.weekStatus,
+                getWeekError: () => state.weekError,
+                onRetryWeek: loadTrainingWeek,
+                isVisible: () => state.activeScreen === 'training' && !appView.hidden,
                 onSavePlan: groups => state.libraryView.savePlan(groups)
             });
             await state.controller.load();

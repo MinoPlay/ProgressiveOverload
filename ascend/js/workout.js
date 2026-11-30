@@ -1,10 +1,12 @@
 // Compact volume-first planner, logging panels and final session review.
 
 import { calculateVolume, getGoalProgress } from './volume.js';
-import { layoutFromTemplate, linkGroups, unlinkGroup, assertLayoutLoadAllowed } from './planner.js';
-import { formatDate, parseDate } from '../../js/utils.js';
+import { linkGroups, unlinkGroup, assertLayoutLoadAllowed } from './planner.js';
+import { formatDate } from '../../js/utils.js';
 import { createExercisePicker } from './exercise-picker.js';
 import { element, button } from './ui.js';
+import { summarizeWorkouts } from './analytics-model.js';
+import { createChartRenderer } from './analytics.js';
 
 function glyph(direction) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -28,18 +30,21 @@ function glyph(direction) {
 /**
  * Create the training screen.
  * @param {object} options
- * @returns {{render: Function, loadLayout: Function}}
+ * @returns {{render: Function, loadLayout: Function, dispose: Function}}
  */
 export function createTrainingView({
     root,
     controller,
     getExercises,
-    getTemplates,
     notify,
     isReadyToStart = () => true,
     onReviewHistory = () => {},
     getHistory = async () => [],
     getWeekWorkouts = () => [],
+    getWeekStatus = () => 'ready',
+    getWeekError = () => '',
+    onRetryWeek = () => {},
+    isVisible = () => true,
     onSavePlan = () => {}
 }) {
     let groups = [];
@@ -49,8 +54,8 @@ export function createTrainingView({
     const tabs = {};
     let error = '';
     let restored = false;
-    let selectedDate = formatDate(new Date());
     let history = [];
+    const charts = createChartRenderer({ root });
 
     function exerciseById(id) {
         const exercise = getExercises().find(item => item.id === id);
@@ -105,49 +110,10 @@ export function createTrainingView({
 
     function renderPlanner(isEditing = false) {
         const exerciseCatalog = new Map(getExercises().map(exercise => [exercise.id, exercise]));
-        heading(
-            isEditing ? 'SESSION ADJUSTMENT' : 'SESSION PLANNER',
-            isEditing ? 'Edit session layout' : 'Prepare your session'
-        );
-        if (!isEditing) {
-            const dateLabel = element('label', 'search-label', 'Training date');
-            const date = element('input', 'training-select');
-            date.type = 'date';
-            date.value = selectedDate;
-            date.setAttribute('aria-label', 'Training date');
-            date.addEventListener('change', () => { selectedDate = date.value; });
-            dateLabel.append(date);
-            root.append(dateLabel);
-        }
-        const templates = getTemplates();
-        if (!isEditing && templates.length) {
-            const form = element('div', 'planner-picker');
-            const label = element('label', '', 'Saved plan');
-            const select = element('select', 'training-select');
-            const empty = element('option', '', 'Choose a saved plan');
-            empty.value = '';
-            select.append(empty);
-            templates.forEach(template => {
-                const option = element('option', '', template.name);
-                option.value = template.id;
-                select.append(option);
-            });
-            select.addEventListener('change', () => {
-                if (!select.value) return;
-                run(() => {
-                    const template = templates.find(item => item.id === select.value);
-                    const layout = layoutFromTemplate(template, getExercises().map(item => item.id));
-                    assertLayoutLoadAllowed(controller);
-                    if (groups.length && !window.confirm('Replace the exercises in your unstarted plan?')) return;
-                    groups = layout;
-                });
-            });
-            label.append(select);
-            form.append(label);
-            root.append(form);
-        }
+        if (isEditing) heading('SESSION ADJUSTMENT', 'Edit session layout');
+        const plannerActions = element('div', 'planner-actions');
 
-        root.append(action('Add exercise', () => {
+        plannerActions.append(action('Add exercise', () => {
             createExercisePicker({
                 exercises: getExercises(),
                 excludeIds: groups.flatMap(group => group.exerciseIds),
@@ -160,6 +126,7 @@ export function createTrainingView({
                 }
             });
         }));
+        root.append(plannerActions);
 
         const list = element('div', 'planner-list');
         groups.forEach((group, index) => {
@@ -210,9 +177,17 @@ export function createTrainingView({
             row.append(description, controls);
             list.append(row);
         });
-        if (!groups.length) list.append(element('p', 'empty-note', 'Add exercises or choose a saved plan.'));
+        if (!groups.length) list.append(element('p', 'empty-note', 'Add exercises to start.'));
         root.append(list);
-        if (groups.length) root.append(action('Save as plan', () => onSavePlan(structuredClone(groups))));
+        if (groups.length) {
+            const secondary = element('div', 'planner-secondary');
+            secondary.append(action('Save as plan', () => onSavePlan(structuredClone(groups))));
+            if (!isEditing) secondary.append(action('Clear', () => {
+                assertLayoutLoadAllowed(controller);
+                if (window.confirm('Clear the exercises in your unstarted plan?')) groups = [];
+            }));
+            root.append(secondary);
+        }
 
         if (!isEditing && !isReadyToStart()) {
             const review = element('div', 'training-message', 'Review and finalize past workout history before starting a new session.');
@@ -236,14 +211,13 @@ export function createTrainingView({
         }
 
         const start = action('Start session', async () => {
-            if (!parseDate(selectedDate)) throw new Error('Choose a valid training date.');
             groups.flatMap(group => group.exerciseIds).forEach(exerciseById);
-            await controller.start(selectedDate, groups);
+            await controller.start(formatDate(new Date()), groups);
             groups = [];
             groupIndex = 0;
         }, null, 'button button-primary');
         start.disabled ||= groups.length === 0 || !isReadyToStart();
-        root.append(start);
+        plannerActions.append(start);
     }
 
     function createInput(exercise, field, initial, labelText) {
@@ -407,21 +381,28 @@ export function createTrainingView({
     }
 
     function renderWeekSummary() {
-        const exerciseById = new Map(getExercises().map(exercise => [exercise.id, exercise]));
-        const muscles = new Map();
-        getWeekWorkouts().forEach(set => {
-            const muscle = exerciseById.get(set.exerciseId)?.muscle;
-            if (!muscle) return;
-            if (!muscles.has(muscle)) muscles.set(muscle, new Set());
-            muscles.get(muscle).add(`${set.date}:${set.exerciseId}`);
-        });
-        const summary = element('details', 'week-overview');
-        summary.append(element('summary', '', 'This week · muscle balance'));
-        if (!muscles.size) summary.append(element('p', 'muted', 'No training saved this week.'));
-        muscles.forEach((days, muscle) => {
-            summary.append(element('p', '', `${muscle} · ${days.size} exercise-days`));
-        });
+        const summary = element('section', 'week-overview');
+        summary.append(element('h2', '', 'This week · muscle balance'));
         root.append(summary);
+        const status = getWeekStatus();
+        if (status !== 'ready') {
+            summary.append(element('p', status === 'error' ? 'analytics-error' : 'analytics-empty',
+                status === 'error' ? `Could not load this week: ${getWeekError()}` : 'Loading this week…'));
+            if (status === 'error') summary.append(button('Retry', 'training-button', onRetryWeek));
+            return;
+        }
+        const { muscles, unknownSets } = summarizeWorkouts(getExercises(), getWeekWorkouts());
+        if (unknownSets) summary.append(element('p', 'analytics-note', `${unknownSets} sets reference unavailable exercises and are excluded.`));
+        if (!muscles.length) {
+            summary.append(element('p', 'analytics-empty', 'No muscle data saved this week.'));
+            return;
+        }
+        const host = element('div', 'analytics-chart');
+        summary.append(host);
+        if (isVisible()) void charts.draw(host, 'radar', muscles.map(muscle => muscle.name), [
+            { label: 'Sessions', values: muscles.map(muscle => muscle.sessions) },
+            { label: 'Exercises', values: muscles.map(muscle => muscle.exercises) }
+        ], { radar: true });
     }
 
     function renderActive() {
@@ -516,6 +497,7 @@ export function createTrainingView({
     }
 
     function render() {
+        charts.dispose();
         if (!restored && controller.loaded) {
             groups = structuredClone(controller.plannerDraft);
             restored = true;
@@ -539,8 +521,10 @@ export function createTrainingView({
             else if (status === 'active') renderActive();
             else if (status === 'review') renderReview();
             else if (status === 'completed') renderCompleted();
-            else renderPlanner();
-            renderWeekSummary();
+            else {
+                renderWeekSummary();
+                renderPlanner();
+            }
         } catch (failure) {
             const message = element('p', 'training-error', failure.message);
             message.setAttribute('role', 'alert');
@@ -565,5 +549,5 @@ export function createTrainingView({
         return true;
     }
 
-    return { render, loadLayout };
+    return { render, loadLayout, dispose: () => charts.dispose() };
 }

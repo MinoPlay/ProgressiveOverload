@@ -46,10 +46,6 @@ export function validateExerciseInput(input) {
 export function createLibraryView({ root, storage, getExercises, getTemplates, getSession, onChanged, onLoadLayout, notify }) {
     let activeTab = 'exercises';
     const filters = { equipment: '', muscle: '', query: '' };
-    const header = element('div', 'section-heading');
-    const heading = element('div');
-    heading.append(element('p', 'eyebrow', 'YOUR TRAINING CATALOG'), element('h1', '', 'Library'));
-    header.append(heading);
     const tabs = element('div', 'library-tabs');
     tabs.setAttribute('role', 'group');
     tabs.setAttribute('aria-label', 'Library category');
@@ -60,7 +56,7 @@ export function createLibraryView({ root, storage, getExercises, getTemplates, g
     const results = element('div', 'library-results');
     const count = element('p', 'library-note');
     exercisesPanel.append(add, filterRoot, count, results);
-    root.replaceChildren(header, tabs, exercisesPanel, plansPanel);
+    root.replaceChildren(tabs, exercisesPanel, plansPanel);
     const changed = async () => {
         await onChanged();
         render();
@@ -192,7 +188,7 @@ export function createLibraryView({ root, storage, getExercises, getTemplates, g
         });
     }
 
-    createFilters({ root: filterRoot, exercises: getExercises(), filters, onChange: renderResults });
+    createFilters({ root: filterRoot, exercises: getExercises(), filters, onChange: renderResults, searchable: false });
     function render() {
         exercisesPanel.hidden = activeTab !== 'exercises';
         plansPanel.hidden = activeTab !== 'plans';

@@ -58,15 +58,13 @@
             </div>
 
             <main id="main-content" class="main-content">
-                <section id="training-view" class="screen" aria-labelledby="training-title">
+                <section id="training-view" class="screen" aria-label="Train">
                     <h1 id="training-title">Training</h1>
                     <p class="muted">Loading your training session…</p>
                 </section>
 
-                <section id="journal-view" class="screen" aria-labelledby="journal-title" hidden>
+                <section id="journal-view" class="screen" aria-label="Journal" hidden>
                     <p class="eyebrow">SHARED HISTORY · READ ONLY</p>
-                    <h1 id="journal-title">Training<br><em>records.</em></h1>
-                    <p class="intro-copy">Saved sets from both apps. Historical records are never edited here.</p>
                     <div class="filter-chips" role="group" aria-label="Journal view">
                         <button class="filter-chip" type="button" data-journal-mode="records" aria-pressed="true">Records</button>
                         <button class="filter-chip" type="button" data-journal-mode="statistics" aria-pressed="false">Statistics</button>
@@ -76,19 +74,10 @@
                     <div id="journal-analytics" hidden></div>
                 </section>
 
-                <section id="library-view" class="screen" aria-labelledby="library-title" hidden>
-                    <p class="eyebrow">YOUR MOVEMENT INDEX</p>
-                    <h1 id="library-title">Exercise<br><em>library.</em></h1>
-                    <p class="intro-copy">Your existing exercise catalog, ready for volume-first training.</p>
-                    <label class="search-label" for="exercise-search">Find an exercise</label>
-                    <input id="exercise-search" class="search-input" type="search" placeholder="Search by name or muscle group">
-                    <div id="exercise-list" class="exercise-list"></div>
-                    <p id="exercise-empty" class="empty-note" hidden>No exercises match that search.</p>
-                </section>
+                <section id="library-view" class="screen" aria-label="Library" hidden></section>
 
-                <section id="system-view" class="screen" aria-labelledby="system-title" hidden>
+                <section id="system-view" class="screen" aria-label="System" hidden>
                     <p class="eyebrow">PERSONAL PROFILE</p>
-                    <h1 id="system-title">Your<br><em>system.</em></h1>
                     <div class="system-panel profile-panel">
                         <span class="profile-sigil" aria-hidden="true">◇</span>
                         <div>
@@ -98,11 +87,6 @@
                         </div>
                     </div>
                     <div id="progression-panel" class="system-panel progression-panel" aria-live="polite"></div>
-                    <div class="system-panel">
-                        <p class="eyebrow">SAVED PLANS</p>
-                        <div id="plan-list" class="plan-list"></div>
-                        <p id="plan-empty" class="empty-note" hidden>No saved plans yet. Existing plans will appear here.</p>
-                    </div>
                     <div class="system-panel app-preferences">
                         <p class="eyebrow">APP PREFERENCES</p>
                         <label for="ascend-theme">Appearance</label>
@@ -119,10 +103,10 @@
             </main>
 
             <nav class="bottom-nav" aria-label="Ascend sections">
-                <button class="nav-item is-active" type="button" data-screen="training" aria-current="page"><span aria-hidden="true">⌖</span><small>TRAIN</small></button>
-                <button class="nav-item" type="button" data-screen="journal"><span aria-hidden="true">▤</span><small>JOURNAL</small></button>
-                <button class="nav-item" type="button" data-screen="library"><span aria-hidden="true">⌘</span><small>LIBRARY</small></button>
-                <button class="nav-item" type="button" data-screen="system"><span aria-hidden="true">◇</span><small>SYSTEM</small></button>
+                <button class="nav-item is-active" type="button" data-screen="training" aria-current="page" aria-label="Train" title="Train"><span aria-hidden="true">⌖</span></button>
+                <button class="nav-item" type="button" data-screen="journal" aria-label="Journal" title="Journal"><span aria-hidden="true">▤</span></button>
+                <button class="nav-item" type="button" data-screen="library" aria-label="Library" title="Library"><span aria-hidden="true">⌘</span></button>
+                <button class="nav-item" type="button" data-screen="system" aria-label="System" title="System"><span aria-hidden="true">◇</span></button>
             </nav>
             <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
         </div>

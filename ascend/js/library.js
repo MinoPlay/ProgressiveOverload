@@ -4,6 +4,7 @@ import { CONFIG } from '../../js/config.js';
 import { MUSCLE_OPTIONS } from '../../js/exercise-options.js';
 import { validateExerciseName, validateEquipmentType } from '../../js/utils.js';
 import { filterExercises, createFilters } from './exercise-picker.js';
+import { createExerciseChip } from './exercise-icons.js';
 import { createPlansView, confirmRemoval } from './plans.js';
 import { element, button, openDialog } from './ui.js';
 
@@ -88,26 +89,31 @@ export function createLibraryView({ root, storage, getExercises, getTemplates, g
         name.value = exercise?.name || '';
         name.name = 'name';
         nameLabel.append(name);
-        function selectField(title, options, value) {
-            const label = element('label', 'library-field', title);
-            const select = element('select', 'search-input');
-            select.required = true;
-            select.append(element('option', '', 'Choose…'));
-            select.firstChild.value = '';
+        function iconField(title, options, value) {
+            const group = element('fieldset', 'library-field library-icon-field');
+            const legend = element('legend', '', title);
+            const choices = element('div', 'filter-chips exercise-categories');
+            const input = element('input');
+            input.type = 'hidden';
+            input.value = value || '';
             options.forEach(([key, text]) => {
-                const option = element('option', '', text);
-                option.value = key;
-                select.append(option);
+                const chip = createExerciseChip(key, text, () => {
+                    input.value = key;
+                    [...choices.children].forEach(choice => {
+                        choice.setAttribute('aria-pressed', String(choice === chip));
+                    });
+                });
+                chip.setAttribute('aria-pressed', String(key === input.value));
+                choices.append(chip);
             });
-            select.value = value || '';
-            label.append(select);
-            fields.append(label);
-            return select;
+            group.append(legend, choices, input);
+            fields.append(group);
+            return input;
         }
         fields.append(nameLabel);
-        const equipment = selectField('Equipment', Object.entries(CONFIG.equipmentTypes)
+        const equipment = iconField('Equipment', Object.entries(CONFIG.equipmentTypes)
             .map(([key, details]) => [key, details.label]), exercise?.equipmentType);
-        const muscle = selectField('Muscle group', MUSCLE_OPTIONS.map(value =>
+        const muscle = iconField('Muscle group', MUSCLE_OPTIONS.map(value =>
             [value, value[0].toUpperCase() + value.slice(1)]), exercise?.muscle);
         const restriction = exercise ? exerciseRestriction(exercise, getSession()) : '';
         if (restriction) fields.append(element('p', 'library-note', `${restriction} Renaming is allowed.`));

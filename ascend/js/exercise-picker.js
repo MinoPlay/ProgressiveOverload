@@ -3,6 +3,7 @@
 import { CONFIG } from '../../js/config.js';
 import { MUSCLE_OPTIONS } from '../../js/exercise-options.js';
 import { filterExercises } from './exercise-filter.js';
+import { createExerciseChip } from './exercise-icons.js';
 import { element, button, openDialog } from './ui.js';
 
 export { filterExercises };
@@ -23,11 +24,11 @@ export function createFilters({ root, exercises, filters, onChange }) {
     searchLabel.append(search);
     root.append(searchLabel);
     function row(name, options, field) {
-        const group = element('div', 'filter-chips');
+        const group = element('div', 'filter-chips exercise-categories');
         group.setAttribute('role', 'group');
         group.setAttribute('aria-label', name);
         options.forEach(([value, label]) => {
-            const chip = button(label, 'filter-chip', () => {
+            const chip = createExerciseChip(value, label, () => {
                 filters[field] = filters[field] === value ? '' : value;
                 createFilters({ root, exercises, filters, onChange });
                 onChange();

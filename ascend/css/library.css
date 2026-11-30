@@ -33,9 +33,10 @@
 .library-fields { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; }
 .library-fields:disabled { opacity: .65; }
 .library-field { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
-.library-field input, .library-field select { width: 100%; min-width: 0; font: inherit; color: var(--ink); }
-.library-field select { background: var(--night); }
-.library-field select:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.library-field input { width: 100%; min-width: 0; font: inherit; color: var(--ink); }
+.library-icon-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+.library-icon-field legend { margin-bottom: 6px; padding: 0; }
+.library-icon-field .filter-chips { margin-bottom: 0; }
 .library-form .training-error:empty { display: none; }
 
 .library-plan-row {

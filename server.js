@@ -16,6 +16,7 @@ const mimeTypes = {
     '.jpg': 'image/jpg',
     '.gif': 'image/gif',
     '.svg': 'image/svg+xml',
+    '.webp': 'image/webp',
     '.ico': 'image/x-icon'
 };
 

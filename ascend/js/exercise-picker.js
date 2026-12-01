@@ -4,6 +4,7 @@ import { CONFIG } from '../../js/config.js';
 import { MUSCLE_OPTIONS } from '../../js/exercise-options.js';
 import { filterExercises } from './exercise-filter.js';
 import { createExerciseChip } from './exercise-icons.js';
+import { createExerciseThumb } from './exercise-thumb.js';
 import { element, button, openDialog } from './ui.js';
 
 export { filterExercises };
@@ -79,6 +80,8 @@ export function createExercisePicker({ exercises, excludeIds = [], onSelect, tit
                     choose.disabled = false;
                 }
             });
+            const thumb = createExerciseThumb(exercise);
+            if (thumb) choose.prepend(thumb);
             results.append(choose);
         });
     };

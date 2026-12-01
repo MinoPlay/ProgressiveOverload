@@ -590,8 +590,18 @@ h2 {
     height: auto;
     border-radius: 6px;
 }
+.exercise-thumb {
+    flex: none;
+    width: 48px;
+    height: 36px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    object-fit: cover;
+}
+.training-panel-title .exercise-thumb { display: block; margin: 4px auto 0; }
 .picker-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; margin-top: 8px; }
-.picker-results .training-button { min-width: 0; padding: 8px; overflow-wrap: anywhere; text-align: left; }
+.picker-results .training-button { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px; overflow-wrap: anywhere; text-align: left; }
+.picker-results .exercise-thumb { width: 40px; height: 30px; }
 .week-overview { margin: 6px 0 10px; padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .week-overview h2 { margin: 0; color: var(--lilac); font-size: 13px; }
 .week-overview .analytics-chart { height: 210px; }

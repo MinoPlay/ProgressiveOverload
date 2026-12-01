@@ -132,6 +132,7 @@ class TestElement {
     setAttribute(name, value) { this.attributes[name] = value; }
     addEventListener(name, callback) { this.listeners[name] = callback; }
     append(...children) { children.forEach(child => { child.parent = this; }); this.children.push(...children); }
+    prepend(...children) { children.forEach(child => { child.parent = this; }); this.children.unshift(...children); }
     replaceChildren(...children) { this.children = []; this.ownText = ''; this.append(...children); }
     showModal() { this.open = true; }
     close() { this.open = false; this.listeners.close?.(); }

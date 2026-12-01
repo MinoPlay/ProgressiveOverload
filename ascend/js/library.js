@@ -5,6 +5,7 @@ import { MUSCLE_OPTIONS } from '../../js/exercise-options.js';
 import { validateExerciseName, validateEquipmentType } from '../../js/utils.js';
 import { filterExercises, createFilters } from './exercise-picker.js';
 import { createExerciseChip } from './exercise-icons.js';
+import { createExerciseThumb } from './exercise-thumb.js';
 import { createPlansView, confirmRemoval } from './plans.js';
 import { element, button, iconButton, openDialog } from './ui.js';
 
@@ -184,6 +185,8 @@ export function createLibraryView({ root, storage, getExercises, getTemplates, g
                 })
             );
             card.append(info, actions);
+            const thumb = createExerciseThumb(exercise);
+            if (thumb) card.prepend(thumb);
             results.append(card);
         });
     }

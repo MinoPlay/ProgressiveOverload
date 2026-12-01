@@ -1,6 +1,7 @@
 // Compact read-only Journal with whole-day layout reuse.
 
 import { element, button, iconButton, openDialog } from './ui.js';
+import { createExerciseThumb } from './exercise-thumb.js';
 import { buildDayLayout, getDayOccurrences, getOccurrencePairs } from './history-layout.js';
 
 function dateValue(date) {
@@ -121,7 +122,10 @@ export function createJournalView({
         function occurrenceCard(occurrence, paired) {
             const exercise = exerciseById.get(occurrence.exerciseId);
             const card = element('article', 'journal-occurrence');
-            card.append(element('h3', '', exercise?.name || `Unresolved exercise · ${occurrence.exerciseId || 'missing ID'}`));
+            const heading = element('h3', '', exercise?.name || `Unresolved exercise · ${occurrence.exerciseId || 'missing ID'}`);
+            const thumb = exercise && createExerciseThumb(exercise);
+            if (thumb) heading.prepend(thumb);
+            card.append(heading);
             if (occurrence.supersetGroupId && !paired) {
                 card.append(element('p', 'journal-meta', 'Unresolved superset grouping'));
             }

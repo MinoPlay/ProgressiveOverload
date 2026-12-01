@@ -1,6 +1,7 @@
 // Read-only Statistics and Rankings views over the parent's cached history.
 
 import { element, button, iconButton, openDialog } from './ui.js';
+import { createExerciseThumb } from './exercise-thumb.js';
 import { MUSCLE_OPTIONS } from '../../js/exercise-options.js';
 import { getWeekNumber } from '../../js/utils.js';
 import {
@@ -474,6 +475,7 @@ export function createAnalyticsView({ root, getExercises, getWorkouts, notify, p
                 group.exercises.forEach(({ exercise, sessions }) => {
                     const key = `ex:${exercise.id}`;
                     disclosure(body, key, false, [
+                        ...[createExerciseThumb(exercise)].filter(Boolean),
                         element('span', '', exercise.name),
                         element('small', 'analytics-badge', `${sessions} session${sessions === 1 ? '' : 's'}`)
                     ], host => {

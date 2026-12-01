@@ -4,6 +4,7 @@ import { calculateVolume, getGoalProgress } from './volume.js';
 import { linkGroups, unlinkGroup, assertLayoutLoadAllowed } from './planner.js';
 import { formatDate } from '../../js/utils.js';
 import { createExercisePicker } from './exercise-picker.js';
+import { createExerciseThumb } from './exercise-thumb.js';
 import { element, button, controlArt } from './ui.js';
 import { summarizeWorkouts } from './analytics-model.js';
 import { createChartRenderer } from './analytics.js';
@@ -257,6 +258,7 @@ export function createTrainingView({
         const title = element('div', 'training-panel-title');
         title.append(
             element('span', 'training-label', group.type === 'superset' ? `A${index + 1}` : 'EXERCISE'),
+            ...[createExerciseThumb(exercise)].filter(Boolean),
             element('h2', '', exercise.name)
         );
         panel.append(title);

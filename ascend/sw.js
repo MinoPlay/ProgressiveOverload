@@ -2,7 +2,7 @@ importScripts('../js/deploy-env.js');
 
 const DEPLOY_ID = DeployEnv.currentDeployId();
 const DEPLOY_KEY = DEPLOY_ID ? `preview-${DEPLOY_ID}` : 'main';
-const CACHE_VERSION = 'v38';
+const CACHE_VERSION = 'v39';
 const STATIC_CACHE = `ascend-${DEPLOY_KEY}-static-${CACHE_VERSION}`;
 const STATIC_SHELL = [
     './index.html',
@@ -23,6 +23,7 @@ const STATIC_SHELL = [
     './js/exercise-filter.js',
     './js/exercise-picker.js',
     './js/exercise-icons.js',
+    './js/exercise-thumb.js',
     './js/history-layout.js',
     './js/journal.js',
     './js/library.js',

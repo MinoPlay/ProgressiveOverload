@@ -120,6 +120,7 @@
 .analytics-disclosure-body { display: grid; gap: 6px; min-width: 0; }
 .analytics-panel > .analytics-disclosure + .analytics-disclosure { border-top: 1px solid var(--line); }
 .analytics-exercise { padding-left: 10px; border-left: 2px solid var(--line); }
+.analytics-exercise summary > span { flex: 1; }
 .analytics-exercise[open] { border-left-color: var(--cyan); }
 .analytics-badge { flex: none; color: var(--muted); font: 10px Consolas, monospace; }
 

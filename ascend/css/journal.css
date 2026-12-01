@@ -57,7 +57,7 @@
 
 .journal-sheet { min-width: 0; }
 .journal-occurrence { margin: 6px 0; padding: 8px; background: var(--night); border: 1px solid var(--line); border-radius: 6px; }
-.journal-occurrence > h3 { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.journal-occurrence > h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .journal-superset { margin: 6px 0; padding: 6px; border: 1px solid var(--lilac); border-left-width: 3px; border-radius: 6px; }
 .journal-superset-label { margin: 0 0 4px; color: var(--lilac); font: 10px Consolas, monospace; text-transform: uppercase; }
 .journal-superset .journal-occurrence { margin: 0; border: 0; border-radius: 0; }

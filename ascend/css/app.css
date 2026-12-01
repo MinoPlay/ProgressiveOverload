@@ -587,9 +587,7 @@ h2 {
     justify-content: safe center;
     max-width: 100%;
     overflow-x: auto;
-    scrollbar-width: none;
 }
-.exercise-filter-row::-webkit-scrollbar { display: none; }
 .exercise-filter-row > .filter-chip { flex: 0 0 64px; }
 .exercise-chip {
     padding: 2px;

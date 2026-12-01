@@ -444,7 +444,9 @@ h2 {
     border: 1px solid var(--line);
     background: var(--panel);
 }
-.planner-row-title { display: grid; gap: 4px; min-width: 0; }
+.planner-row-title { display: grid; gap: 4px; min-width: 0; width: 100%; }
+.planner-row.is-superset { border-left: 3px solid var(--lilac); }
+.planner-exercise + .planner-exercise { padding-top: 8px; border-top: 1px solid var(--line); }
 .planner-row-title small { color: var(--cyan); font: 9px Consolas, monospace; }
 .planner-kind { display: flex; align-items: center; gap: 5px; }
 .planner-kind .control-art { width: 20px; height: 20px; border-radius: 4px; }
@@ -471,7 +473,7 @@ h2 {
 .training-message .training-button { display: block; margin-top: 8px; }
 .training-error { border-color: var(--danger); color: var(--danger); }
 .training-panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.training-panels.is-superset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.training-panels.is-superset { padding-left: 6px; border-left: 3px solid var(--lilac); }
 .training-panel {
     min-width: 0;
     padding: 8px;
@@ -616,8 +618,12 @@ summary { cursor: pointer; min-height: 32px; align-content: center; }
 .previous-training { font-size: 10px; overflow-wrap: anywhere; }
 .previous-training h3 { margin: 12px 0 6px; font-size: 12px; }
 .previous-training p { margin: 4px 0; }
+.exercise-progression { margin: 8px 0; }
+.progression-caption { margin: 5px 0 0; color: var(--muted); font: 10px Consolas, monospace; }
 .volume-trend { display: flex; align-items: end; gap: 4px; height: 55px; margin-top: 8px; }
-.volume-trend-bar { flex: 1; background: var(--lilac); min-width: 4px; }
+.volume-trend-bar { flex: 1; min-width: 4px; padding: 0; border: 0; background: var(--gold); cursor: pointer; }
+.volume-trend-bar.is-up { background: var(--cyan); }
+.volume-trend-bar.is-down { background: var(--danger); }
 .volume-trend-bar:focus-visible { outline: 2px solid var(--cyan); }
 .app-preferences { display: grid; gap: 8px; margin-top: 12px; }
 .app-preferences .muted { margin: 0; font-size: 11px; }

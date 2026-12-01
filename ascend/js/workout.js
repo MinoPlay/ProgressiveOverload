@@ -6,7 +6,7 @@ import { formatDate } from '../../js/utils.js';
 import { createExercisePicker } from './exercise-picker.js';
 import { createExerciseThumb } from './exercise-thumb.js';
 import { element, button, controlArt } from './ui.js';
-import { summarizeWorkouts } from './analytics-model.js';
+import { getVolumeSeries, summarizeWorkouts } from './analytics-model.js';
 import { createChartRenderer } from './analytics.js';
 
 function glyph(direction) {
@@ -38,7 +38,10 @@ export function createTrainingView({
     notify,
     isReadyToStart = () => true,
     onReviewHistory = () => {},
-    getHistory = async () => [],
+    getHistoryWorkouts = () => [],
+    getHistoryStatus = () => 'ready',
+    getHistoryError = () => '',
+    onRetryHistory = () => {},
     getWeekWorkouts = () => [],
     getWeekStatus = () => 'ready',
     getWeekError = () => '',
@@ -53,7 +56,6 @@ export function createTrainingView({
     const tabs = {};
     let error = '';
     let restored = false;
-    let history = [];
     const charts = createChartRenderer({ root });
 
     function exerciseById(id) {
@@ -113,6 +115,50 @@ export function createTrainingView({
         root.append(header);
     }
 
+    function previousWorkouts() {
+        const session = controller.snapshot?.session;
+        const cutoff = session?.date || formatDate(new Date());
+        return getHistoryWorkouts().filter(set => set.date <= cutoff &&
+            (!session || set.sessionId !== session.id));
+    }
+
+    function renderExerciseProgression(exercise) {
+        const overview = element('div', 'exercise-progression');
+        overview.setAttribute('aria-label', `${exercise.name} progression`);
+        const status = getHistoryStatus();
+        if (status !== 'ready') {
+            overview.append(element('p', status === 'error' ? 'analytics-error' : 'analytics-empty',
+                status === 'error' ? `Could not load progression: ${getHistoryError()}` : 'Loading progression…'));
+            if (status === 'error') overview.append(button('Retry progression', 'training-button', onRetryHistory));
+            return overview;
+        }
+        const { labels, datasets } = getVolumeSeries([exercise], previousWorkouts(), { id: exercise.id });
+        if (!labels.length) {
+            overview.append(element('p', 'muted', 'No previous training saved.'));
+            return overview;
+        }
+        const dates = labels.slice(-15);
+        const values = datasets[0].values.slice(-15);
+        const unit = exercise.requiresWeight ? 'kg·reps' : 'reps';
+        const describe = index => `${dates[index]} · ${values[index].toLocaleString()} ${unit}`;
+        const caption = element('p', 'progression-caption', describe(dates.length - 1));
+        const trend = element('div', 'volume-trend');
+        trend.setAttribute('role', 'group');
+        trend.setAttribute('aria-label', `${exercise.name} daily volume progression`);
+        const max = Math.max(1, ...values);
+        values.forEach((value, index) => {
+            const direction = index === 0 || value === values[index - 1] ? 'flat'
+                : value > values[index - 1] ? 'up' : 'down';
+            const bar = button('', `volume-trend-bar is-${direction}`, () => {
+                caption.textContent = describe(index);
+            }, `${dates[index]}: ${value.toLocaleString()} ${unit}`);
+            bar.style.height = `${Math.max(4, value / max * 100)}%`;
+            trend.append(bar);
+        });
+        overview.append(element('span', 'training-label', 'VOLUME PROGRESSION'), trend, caption);
+        return overview;
+    }
+
     function renderPlanner(isEditing = false) {
         const exerciseCatalog = new Map(getExercises().map(exercise => [exercise.id, exercise]));
         if (isEditing) heading('SESSION ADJUSTMENT', 'Edit session layout');
@@ -135,12 +181,19 @@ export function createTrainingView({
 
         const list = element('div', 'planner-list');
         groups.forEach((group, index) => {
-            const row = element('div', 'planner-row');
+            const row = element('div', `planner-row${group.type === 'superset' ? ' is-superset' : ''}`);
             const description = element('div', 'planner-row-title');
             const names = group.exerciseIds.map(id => exerciseCatalog.get(id)?.name || 'Unavailable exercise');
             const kind = element('small', 'planner-kind', group.type === 'superset' ? 'SUPERSET' : 'EXERCISE');
             if (group.type === 'superset') kind.prepend(controlArt('superset'));
-            description.append(kind, element('strong', '', names.join(' + ')));
+            description.append(kind);
+            group.exerciseIds.forEach((id, exerciseIndex) => {
+                const exerciseRow = element('div', 'planner-exercise');
+                exerciseRow.append(element('strong', '', names[exerciseIndex]));
+                const exercise = exerciseCatalog.get(id);
+                if (exercise) exerciseRow.append(renderExerciseProgression(exercise));
+                description.append(exerciseRow);
+            });
             if (group.exerciseIds.some(id => !exerciseCatalog.has(id))) {
                 description.append(element('small', 'training-error', 'Replace or remove the unavailable exercise before starting.'));
             }
@@ -302,11 +355,11 @@ export function createTrainingView({
                     ? 'Previous volume matched'
                     : `${progress.remaining.toLocaleString()} ${unit} left`
         ));
+        panel.append(renderExerciseProgression(exercise));
 
         const tabBar = element('div', 'training-tabs');
         ['log', 'history'].forEach(name => {
-            const tab = button(name === 'log' ? 'Log' : 'History', 'training-tab', () => run(async () => {
-                if (name === 'history') history = await getHistory();
+            const tab = button(name === 'log' ? 'Log' : 'History', 'training-tab', () => run(() => {
                 tabs[exerciseId] = name;
             }));
             tab.setAttribute('aria-pressed', String((tabs[exerciseId] || 'log') === name));
@@ -326,8 +379,7 @@ export function createTrainingView({
         }
 
         function renderPreviousTraining(panel, exercise) {
-            const previous = history.filter(set => set.exerciseId === exercise.id &&
-                set.sessionId !== controller.snapshot.session.id && set.date <= controller.snapshot.session.date);
+            const previous = previousWorkouts().filter(set => set.exerciseId === exercise.id);
             const days = new Map();
             previous.forEach(set => {
                 if (!days.has(set.date)) days.set(set.date, []);
@@ -346,21 +398,6 @@ export function createTrainingView({
                 });
                 details.append(day);
             });
-            const trend = element('div', 'volume-trend');
-            trend.setAttribute('aria-label', `${exercise.name} daily volume trend`);
-            const series = recent.slice().reverse().map(([date, sets]) => ({
-                date, total: calculateVolume(exercise, sets).total
-            }));
-            const max = Math.max(1, ...series.map(point => point.total));
-            series.forEach(point => {
-                const bar = element('span', 'volume-trend-bar');
-                bar.style.height = `${Math.max(4, point.total / max * 100)}%`;
-                bar.title = `${point.date}: ${point.total.toLocaleString()} ${exercise.requiresWeight ? 'kg·reps' : 'reps'}`;
-                bar.setAttribute('aria-label', bar.title);
-                bar.tabIndex = 0;
-                trend.append(bar);
-            });
-            details.append(trend);
             panel.append(details);
         }
 

@@ -336,17 +336,21 @@ async function loadJournal(force = false) {
         return state.workouts;
     }
     state.journalLoadPromise = fetchJournal();
+    let workouts;
     try {
-        return await state.journalLoadPromise;
+        workouts = await state.journalLoadPromise;
     } finally {
         state.journalLoadPromise = null;
     }
+    if (!accountChanged && state.journalStatus === 'not-loaded') return loadJournal();
+    return workouts;
 }
 
 async function fetchJournal() {
     const request = ++state.journalRequest;
     state.journalStatus = 'loading';
     renderJournal();
+    state.trainingView?.render();
     try {
         const workouts = await Storage.getAllWorkouts();
         if (request !== state.journalRequest || accountChanged) return;
@@ -359,6 +363,7 @@ async function fetchJournal() {
         state.journalError = error.message;
     }
     renderJournal();
+    state.trainingView?.render();
     return state.workouts;
 }
 
@@ -393,7 +398,7 @@ async function sharedDataChanged() {
     updateSharedDataSnapshot();
     state.journalStatus = 'not-loaded';
     await loadTrainingWeek();
-    if (state.activeScreen === 'journal') await loadJournal();
+    if (['training', 'journal'].includes(state.activeScreen)) await loadJournal();
 }
 
 function initializeDataViews() {
@@ -525,7 +530,7 @@ document.getElementById('sign-out').addEventListener('click', async () => {
 document.querySelectorAll('[data-screen]').forEach(button => {
     button.addEventListener('click', () => {
         renderScreen(button.dataset.screen);
-        if (button.dataset.screen === 'journal') loadJournal();
+        if (['training', 'journal'].includes(button.dataset.screen)) loadJournal();
         if (button.dataset.screen === 'library') renderLibrary();
         if (button.dataset.screen === 'system') loadProgression();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -552,7 +557,7 @@ document.addEventListener('visibilitychange', async () => {
         await Storage.refreshFromRemote();
         updateSharedDataSnapshot();
         await loadTrainingWeek();
-        if (state.activeScreen === 'journal') await loadJournal();
+        if (['training', 'journal'].includes(state.activeScreen)) await loadJournal();
         if (state.activeScreen === 'system') await loadProgression();
         document.getElementById('connection-state').textContent = 'SYNCED';
     } catch (error) {
@@ -601,6 +606,7 @@ async function initialize() {
                         sessionVersion = version;
                         state.journalRequest++;
                         state.journalStatus = 'not-loaded';
+                        if (['training', 'journal'].includes(state.activeScreen)) loadJournal();
                         loadTrainingWeek().catch(error => showToast(`Could not load weekly training: ${error.message}`, true));
                         if (snapshot.session.status === 'completed') loadProgression();
                     }
@@ -617,11 +623,10 @@ async function initialize() {
                     renderScreen('system');
                     loadProgression();
                 },
-                getHistory: async () => {
-                    await loadJournal();
-                    if (state.journalStatus !== 'ready') throw new Error(state.journalError || 'History is not ready.');
-                    return state.workouts;
-                },
+                getHistoryWorkouts: () => state.workouts,
+                getHistoryStatus: () => state.journalStatus,
+                getHistoryError: () => state.journalError,
+                onRetryHistory: () => loadJournal(true),
                 getWeekWorkouts: () => state.weekWorkouts,
                 getWeekStatus: () => state.weekStatus,
                 getWeekError: () => state.weekError,
@@ -643,7 +648,7 @@ async function initialize() {
         await loadTrainingWeek();
         showView('app');
         renderScreen(state.activeScreen);
-        if (state.activeScreen === 'journal') loadJournal();
+        if (['training', 'journal'].includes(state.activeScreen)) loadJournal();
         if (state.activeScreen === 'library') renderLibrary();
     } catch (error) {
         showView('auth');

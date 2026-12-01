@@ -22,6 +22,7 @@ class Node {
     setAttribute(name, value) { this.attributes[name] = value; }
     addEventListener(name, callback) { this.listeners[name] = callback; }
     append(...nodes) { nodes.forEach(node => { node.parent = this; }); this.children.push(...nodes); }
+    prepend(...nodes) { nodes.forEach(node => { node.parent = this; }); this.children.unshift(...nodes); }
     replaceChildren(...nodes) { this.children = []; this.ownText = ''; this.append(...nodes); }
     async click() { if (!this.disabled) await this.listeners.click?.(); }
 }
@@ -30,7 +31,7 @@ function find(root, predicate) {
     return [root, ...root.children.flatMap(child => find(child, predicate))].filter(predicate);
 }
 
-async function fixture(t) {
+async function fixture(t, { plannedLayout = layout, catalog = exercises, trainingOptions = {} } = {}) {
     const previousDocument = globalThis.document;
     const previousConfirm = window.confirm;
     globalThis.document = {
@@ -56,11 +57,11 @@ async function fixture(t) {
     };
     const controller = createSessionController(options);
     await controller.load();
-    await controller.savePlannerDraft(layout);
+    await controller.savePlannerDraft(plannedLayout);
     const root = new Node('main');
     const view = createTrainingView({
-        root, controller, getExercises: () => exercises,
-        notify: () => {}
+        root, controller, getExercises: () => catalog,
+        notify: () => {}, ...trainingOptions
     });
     view.render();
     const controls = label => find(root, node => node.tagName === 'button' &&
@@ -121,4 +122,67 @@ test('Clear cannot discard an active/review session or bypass pending-operation 
         assert.equal(controller.snapshot.session.date, '2026-11-29');
         assert.equal(find(root, node => node.className === 'week-overview').length, 0);
     }
+});
+
+test('supersets keep separate exercise rows with visible daily volume progression in the planner and session', async t => {
+    const plannedLayout = [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }];
+    const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', muscle: 'back', requiresWeight: false }];
+    const history = [
+        { exerciseId: 'press', date: '2026-11-27', reps: 10, weight: 20 },
+        { exerciseId: 'press', date: '2026-11-28', reps: 10, weight: 30, sessionId: 'morning' },
+        { exerciseId: 'press', date: '2026-11-28', reps: 5, weight: 40, sessionId: 'evening' },
+        { exerciseId: 'pull', date: '2026-11-28', reps: 12, weight: null },
+        { exerciseId: 'press', date: '2026-12-01', reps: 10, weight: 99, sessionId: 'active' },
+        { exerciseId: 'press', date: '2026-12-02', reps: 10, weight: 99 }
+    ];
+    t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 1, 12).getTime() });
+    const { root, view, controller } = await fixture(t, {
+        plannedLayout, catalog, trainingOptions: { getHistoryWorkouts: () => history }
+    });
+    const plannerRows = find(root, node => node.className === 'planner-exercise');
+    assert.equal(plannerRows.length, 2);
+    assert.match(plannerRows[0].textContent, /Press/);
+    assert.doesNotMatch(plannerRows[0].textContent, /Pull-ups/);
+    assert.match(plannerRows[1].textContent, /Pull-ups/);
+    assert.equal(find(root, node => node.className === 'exercise-progression').length, 2);
+    controller.snapshot = {
+        session: { id: 'active', status: 'active', date: '2026-12-01', layout: plannedLayout },
+        goals: [{ exerciseId: 'press', goalVolume: 500 }, { exerciseId: 'pull', goalVolume: 12 }],
+        workouts: []
+    };
+    view.render();
+    const panels = find(root, node => node.className === 'training-panel');
+    assert.equal(panels.length, 2);
+    assert.equal(find(root, node => node.className === 'exercise-progression').length, 2);
+    const bars = find(panels[0], node => node.className?.includes('volume-trend-bar'));
+    assert.deepEqual(bars.map(bar => bar.attributes['aria-label']), [
+        '2026-11-27: 200 kg·reps', '2026-11-28: 500 kg·reps'
+    ]);
+    assert.match(panels[0].textContent, /2026-11-28.*500 kg·reps/);
+    assert.match(panels[1].textContent, /2026-11-28.*12 reps/);
+    await bars[0].click();
+    assert.match(panels[0].textContent, /2026-11-27.*200 kg·reps/);
+});
+
+test('exercise progression distinguishes loading, failed history with retry, and no prior training', async t => {
+    let status = 'loading';
+    let retries = 0;
+    const { root, view } = await fixture(t, {
+        trainingOptions: {
+            getHistoryStatus: () => status,
+            getHistoryError: () => 'History unavailable',
+            onRetryHistory: () => { retries++; }
+        }
+    });
+    assert.match(root.textContent, /Loading progression/);
+    assert.doesNotMatch(root.textContent, /No previous training/);
+    status = 'error';
+    view.render();
+    assert.match(root.textContent, /History unavailable/);
+    const retry = find(root, node => node.tagName === 'button' && node.ownText === 'Retry progression')[0];
+    await retry.click();
+    assert.equal(retries, 1);
+    status = 'ready';
+    view.render();
+    assert.match(root.textContent, /No previous training/);
 });

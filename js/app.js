@@ -140,6 +140,10 @@ const App = {
             }
 
             await SupabaseAuth.initialize();
+            await SupabaseAuth.reloadOnUserChange(() => {
+                this._storageReady = false;
+                document.getElementById('app').style.display = 'none';
+            });
             if (!SupabaseAuth.isAuthenticated()) {
                 showLoading(false);
                 this._openConfigPanel();

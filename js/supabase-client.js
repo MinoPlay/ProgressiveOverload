@@ -23,6 +23,7 @@ export async function getSupabaseClient() {
                         schema: CONFIG.supabase.schema
                     },
                     auth: {
+                        storage: window.DeployEnv.getAuthStorage(),
                         persistSession: true,
                         autoRefreshToken: true,
                         detectSessionInUrl: true

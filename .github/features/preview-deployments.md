@@ -35,6 +35,7 @@ Rules:
   `Storage.prototype` so every key is transparently prefixed with `preview-<slug>:`;
   `length`/`key(i)`/`clear()` only see/touch own-namespace keys. Runs in each document
   (the `workout.html` iframe has its own realm, hence its own `<script>` tag).
+- **Authentication exception**: Supabase uses `DeployEnv.getAuthStorage()`, which bypasses the namespace using captured native storage methods. The original app, Ascend, and all updated same-origin previews share the existing unprefixed production session and Supabase's cross-tab account notifications. Other application state remains isolated. Preview-only sessions are not migrated; sign in once again if no production session exists. See [authentication setup](auth-config.md) for redirect allowlisting and origin boundaries.
 - **Cross-tab `storage` events**: `installStorageEventNamespace` patches `StorageEvent.prototype.key`
   → own keys un-prefixed, other deploys' keys `null`. Existing listeners need no changes.
 - **Cache API**: `getCacheName(kind, version, id)` → `po-<kind>-<v>` (main) /
@@ -51,9 +52,7 @@ A preview uses whatever backend (local / GitHub / Supabase) is set in ITS Config
 it at the production Supabase project or data repo means writes are REAL. User choice, by design.
 
 ## Caveat — branches without this code
-Isolation lives in the app code. A branch forked BEFORE this feature deploys fine but is NOT
-isolated (shares main's localStorage; its SW `activate` wipes all other caches). Merge main into
-the branch to get isolation. Slug collisions (e.g. `a/b` vs `a-b`) → last one wins.
+Isolation lives in the app code. A branch forked BEFORE this feature deploys fine but is NOT isolated (shares main's localStorage; its SW `activate` wipes all other caches). Merge main into the branch to get isolation and the current shared-auth behavior. Slug collisions (e.g. `a/b` vs `a-b`) → last one wins.
 
 ## UI
 Settings cache-version label shows ` · preview:<slug>` when running as a preview.

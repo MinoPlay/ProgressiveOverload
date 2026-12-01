@@ -1,7 +1,6 @@
 // Ascend companion shell, authentication and shared-data views.
 
 import { SupabaseAuth } from '../../js/supabase-auth.js';
-import { getSupabaseClient } from '../../js/supabase-client.js';
 import { Storage } from '../../js/storage.js';
 import { isSupabaseConfigured } from '../../js/config.js';
 import { describeLevel } from './progression.js';
@@ -577,13 +576,9 @@ async function initialize() {
 
     try {
         await SupabaseAuth.initialize();
-        const initialUserId = SupabaseAuth.session?.user?.id ?? null;
-        const client = await getSupabaseClient();
-        client.auth.onAuthStateChange((_event, session) => {
-            if ((session?.user?.id ?? null) === initialUserId || accountChanged) return;
+        await SupabaseAuth.reloadOnUserChange(() => {
             accountChanged = true;
             showView('loading');
-            setTimeout(() => window.location.reload(), 0);
         });
         if (!SupabaseAuth.isAuthenticated()) {
             showView('auth');

@@ -8,7 +8,7 @@ import '../js/deploy-env.js';
 const { DeployEnv } = globalThis;
 
 class FakeStorage {
-    constructor() { this.map = new Map(); }
+    constructor(map = new Map()) { this.map = map; }
     getItem(k) { return this.map.has(k) ? this.map.get(k) : null; }
     setItem(k, v) { this.map.set(k, String(v)); }
     removeItem(k) { this.map.delete(k); }
@@ -90,6 +90,41 @@ test('storage event keys are un-prefixed for own namespace and null otherwise', 
         restore();
     }
     assert.equal(new FakeEvent('theme').key, 'theme');
+});
+
+test('auth storage shares the production session without sharing preview preferences', () => {
+    const source = readFileSync(new URL('../js/deploy-env.js', import.meta.url), 'utf8');
+    const sharedMap = new Map([
+        ['sb-project-auth-token', 'production-session'],
+        ['preview-x:sb-project-auth-token', 'old-preview-session']
+    ]);
+    const open = pathname => runInNewContext(`
+        ${FakeStorage.toString()}
+        globalThis.Storage = FakeStorage;
+        globalThis.localStorage = new FakeStorage(sharedMap);
+        ${source}
+        ({ auth: DeployEnv.getAuthStorage(), storage: localStorage });
+    `, { sharedMap, location: { pathname } });
+    const main = open('/ProgressiveOverload/index.html');
+    const ascend = open('/ProgressiveOverload/ascend/index.html');
+    const preview = open('/ProgressiveOverload/preview/x/ascend/index.html');
+    const otherPreview = open('/ProgressiveOverload/preview/y/index.html');
+
+    for (const page of [main, ascend, preview, otherPreview]) {
+        assert.equal(page.auth.getItem('sb-project-auth-token'), 'production-session');
+    }
+    preview.auth.setItem('sb-project-auth-token', 'refreshed-session');
+    assert.equal(main.auth.getItem('sb-project-auth-token'), 'refreshed-session');
+    assert.equal(otherPreview.auth.getItem('sb-project-auth-token'), 'refreshed-session');
+    preview.storage.setItem('theme', 'dark');
+    assert.equal(otherPreview.storage.getItem('theme'), null);
+    assert.equal(main.storage.getItem('theme'), null);
+    preview.storage.clear();
+    assert.equal(ascend.auth.getItem('sb-project-auth-token'), 'refreshed-session');
+    otherPreview.auth.removeItem('sb-project-auth-token');
+    assert.equal(main.auth.getItem('sb-project-auth-token'), null);
+    sharedMap.set('preview-x:sb-project-auth-token', 'preview-only-session');
+    assert.equal(preview.auth.getItem('sb-project-auth-token'), null);
 });
 
 test('companion worker activation preserves similarly named preview caches', async () => {

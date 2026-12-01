@@ -8,8 +8,26 @@
 
     const PREVIEW_CACHE_RE = /^po-[a-z0-9-]+-(static|cdn)-v[^-]*$/;
     const ASCEND_CACHE_RE = /^ascend(?:-[a-z0-9-]+)?-(static|cdn)-v[^-]*$/;
+    const storageMethods = typeof Storage === 'undefined' ? null : {
+        getItem: Storage.prototype.getItem,
+        setItem: Storage.prototype.setItem,
+        removeItem: Storage.prototype.removeItem
+    };
 
     const DeployEnv = {
+        /**
+         * Return origin-wide auth storage, bypassing preview namespaces.
+         * @returns {object} Supabase-compatible storage adapter
+         */
+        getAuthStorage() {
+            const store = root.localStorage;
+            return {
+                getItem: storageMethods.getItem.bind(store),
+                setItem: storageMethods.setItem.bind(store),
+                removeItem: storageMethods.removeItem.bind(store)
+            };
+        },
+
         /**
          * @param {string} pathname - URL pathname
          * @returns {string} '' for main, '<slug>' for /preview/<slug>/

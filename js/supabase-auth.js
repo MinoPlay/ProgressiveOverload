@@ -31,6 +31,23 @@ export const SupabaseAuth = {
     },
 
     /**
+     * Reload once when the account changes, without reloading on token refresh.
+     * @param {Function} beforeReload - Hide account-specific views immediately.
+     * @returns {Promise<object>} Auth subscription
+     */
+    async reloadOnUserChange(beforeReload) {
+        const initialUserId = this.session?.user?.id ?? null;
+        const client = await getSupabaseClient();
+        let accountChanged = false;
+        return client.auth.onAuthStateChange((_event, session) => {
+            if ((session?.user?.id ?? null) === initialUserId || accountChanged) return;
+            accountChanged = true;
+            beforeReload();
+            setTimeout(() => window.location.reload(), 0);
+        });
+    },
+
+    /**
      * Send an email magic link.
      * @param {string} email
      * @returns {Promise<void>}

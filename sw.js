@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v73bt';
+const CACHE_VERSION = 'v73bu';
 importScripts('./js/deploy-env.js');
 
 // Main: po-<kind>-<v>; branch preview: po-<slug>-<kind>-<v> (see js/deploy-env.js).

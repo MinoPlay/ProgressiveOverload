@@ -625,6 +625,92 @@ button.art-button.planner-replace {
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .dialog-heading h2 { margin: 0; overflow-wrap: anywhere; }
 .dialog-body { min-width: 0; }
+.completion-dialog {
+    width: min(420px, calc(100% - 24px));
+    max-height: 90dvh;
+    padding: 0;
+    overflow-y: auto;
+    border-radius: 14px;
+    box-shadow: 0 0 32px rgb(126 89 220 / 25%);
+}
+.completion-hero {
+    display: grid;
+    min-height: 112px;
+    place-items: center;
+    background:
+        radial-gradient(ellipse at 50% 20%, color-mix(in srgb, var(--lilac) 42%, transparent), transparent 60%),
+        linear-gradient(160deg, var(--panel), var(--night));
+}
+.completion-sigil {
+    display: grid;
+    width: 52px;
+    height: 52px;
+    place-items: center;
+    border: 1px solid var(--lilac);
+    background: var(--night);
+    color: var(--lilac);
+    transform: rotate(45deg);
+    box-shadow: 0 0 22px rgb(182 160 255 / 28%);
+}
+.completion-sigil span { transform: rotate(-45deg); font: 700 28px Bahnschrift, "Arial Narrow", sans-serif; }
+.completion-dialog .dialog-heading { justify-content: center; margin: 0 14px; text-align: center; }
+.completion-dialog .dialog-heading h2 { font: 700 25px Bahnschrift, "Arial Narrow", sans-serif; }
+.completion-dialog .dialog-heading button {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    min-height: 32px;
+    padding: 5px 8px;
+    background: var(--night);
+}
+.completion-dialog .dialog-body { padding: 0 14px 14px; }
+.completion-subtitle { margin: 4px 0 14px; color: var(--muted); font-size: 12px; text-align: center; }
+.completion-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.completion-stat {
+    grid-column: span 2;
+    min-width: 0;
+    padding: 10px 4px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    text-align: center;
+}
+.completion-stat.wide { grid-column: span 3; }
+.completion-stat strong { display: block; overflow-wrap: anywhere; font: 700 clamp(15px, 4vw, 20px) Bahnschrift, "Arial Narrow", sans-serif; }
+.completion-stat span { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; line-height: 1.25; }
+.completion-stat.xp strong { color: var(--gold); }
+.completion-note { margin: 9px 0 0; color: var(--muted); font-size: 11px; }
+.completion-details { margin-top: 12px; }
+.completion-details summary {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 7px;
+    background: var(--lilac);
+    color: var(--night);
+    font-size: 12px;
+    font-weight: 700;
+    list-style: none;
+}
+.completion-details summary::-webkit-details-marker { display: none; }
+.completion-details summary::after { content: '⌄'; }
+.completion-details[open] summary::after { content: '⌃'; }
+.completion-sets { padding: 5px 4px; }
+.completion-exercise { display: grid; gap: 3px; margin: 8px 0; font-size: 11px; overflow-wrap: anywhere; }
+.completion-exercise span, .completion-sets > p { color: var(--muted); }
+.completion-continue {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 7px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ink);
+    font-weight: 600;
+    cursor: pointer;
+}
 .filter-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
 .filter-chip {
     min-height: 36px;

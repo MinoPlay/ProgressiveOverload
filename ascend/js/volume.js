@@ -30,6 +30,47 @@ export function calculateVolume(exercise, sets) {
 }
 
 /**
+ * Summarize the sets saved in a session without combining different volume metrics.
+ * @param {Array<object>} exercises
+ * @param {Array<object>} workouts
+ * @returns {object}
+ */
+export function summarizeSession(exercises, workouts) {
+    const byId = new Map(exercises.map(exercise => [exercise.id, exercise]));
+    const groups = new Map();
+    workouts.forEach(set => {
+        if (!groups.has(set.exerciseId)) groups.set(set.exerciseId, []);
+        groups.get(set.exerciseId).push(set);
+    });
+
+    let weightedVolume = 0;
+    let unweightedReps = 0;
+    let unavailableSets = 0;
+    const details = [...groups].map(([exerciseId, sets]) => {
+        const exercise = byId.get(exerciseId) || null;
+        if (!exercise || typeof exercise.requiresWeight !== 'boolean') {
+            unavailableSets += sets.length;
+        } else {
+            // The exercise's current weight requirement may have changed since these sets were saved.
+            const weightedSets = sets.filter(set => set.weight !== null);
+            const repOnlySets = sets.filter(set => set.weight === null);
+            if (weightedSets.length) weightedVolume += calculateVolume({ requiresWeight: true }, weightedSets).total;
+            if (repOnlySets.length) unweightedReps += calculateVolume({ requiresWeight: false }, repOnlySets).total;
+        }
+        return { exerciseId, exercise, sets };
+    });
+
+    return {
+        weightedVolume: unavailableSets ? null : weightedVolume,
+        unweightedReps: unavailableSets ? null : unweightedReps,
+        setCount: workouts.length,
+        exerciseCount: groups.size,
+        unavailableSets,
+        exercises: details
+    };
+}
+
+/**
  * Describe progress toward a frozen previous-session goal.
  * @param {number} currentVolume
  * @param {number|null} goalVolume Null or zero means no usable baseline exists.

@@ -102,6 +102,49 @@ test('a set survives a lost acknowledgement and retries with the same identity',
     assert.equal(await journal.get('ascend:main:user-1'), null);
 });
 
+test('a lost finish response resumes the completed snapshot and retries its original XP receipt', async () => {
+    const journal = createJournal();
+    const review = {
+        session: { id: 'session-1', status: 'review', revision: 3, layout: [] },
+        goals: [], workouts: [{ exerciseId: 'press', reps: 5, weight: 50 }]
+    };
+    const completed = {
+        ...review,
+        session: { ...review.session, status: 'completed', revision: 4, completionXpAwarded: 125 }
+    };
+    let serverSnapshot = review;
+    let requests = 0;
+    const storage = {
+        async getActiveAscendSession() {
+            return serverSnapshot.session.status === 'completed' ? null : structuredClone(serverSnapshot);
+        },
+        async getAscendSession() { return structuredClone(serverSnapshot); },
+        async finishAscendSession(id, revision) {
+            assert.equal(id, 'session-1');
+            assert.equal(revision, 3);
+            requests++;
+            serverSnapshot = completed;
+            if (requests === 1) throw new Error('Connection lost');
+            return structuredClone(completed);
+        }
+    };
+    const options = { storage, journal, userId: 'user-1' };
+    const first = createSessionController(options);
+    await first.load();
+    await assert.rejects(first.finish(), /Connection lost/);
+
+    const resumed = createSessionController(options);
+    await resumed.load();
+    assert.equal(resumed.snapshot.session.completionXpAwarded, 125);
+    assert.equal(resumed.pending.kind, 'finish');
+    await resumed.retryPending();
+
+    assert.equal(resumed.snapshot.session.completionXpAwarded, 125);
+    assert.equal(resumed.pending, null);
+    assert.equal(await journal.get('ascend:main:user-1'), null);
+    assert.equal(requests, 2);
+});
+
 test('a pending request is isolated by authenticated user and deploy', async () => {
     const journal = createJournal();
     await journal.put('ascend:main:user-1', {

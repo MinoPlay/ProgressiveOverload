@@ -53,8 +53,20 @@ test('Ascend session snapshot maps frozen goals and saved workout metadata', () 
     }]);
     assert.equal(snapshot.session.revision, 3);
     assert.equal(snapshot.session.date, '2026-01-02');
+    assert.equal(snapshot.session.completionXpAwarded, null);
     assert.equal(snapshot.workouts[0].weight, 50);
     assert.equal(snapshot.workouts[0].supersetGroupId, 'session-1:pair');
+});
+
+test('Ascend session snapshot maps the saved XP receipt without guessing an older receipt', () => {
+    for (const [receipt, expected] of [[125, 125], [0, 0], [null, null], [undefined, null]]) {
+        const snapshot = ascendSessionFromSnapshot({
+            session: { completion_xp_awarded: receipt },
+            goals: [],
+            workouts: []
+        });
+        assert.equal(snapshot.session.completionXpAwarded, expected);
+    }
 });
 
 test('exercise mapping preserves optional progress fields', () => {

@@ -1,11 +1,11 @@
 // Compact volume-first planner, logging panels and final session review.
 
-import { calculateVolume, getGoalProgress } from './volume.js';
+import { calculateVolume, getGoalProgress, summarizeSession } from './volume.js';
 import { linkGroups, unlinkGroup, assertLayoutLoadAllowed } from './planner.js';
 import { formatDate } from '../../js/utils.js';
 import { createExercisePicker } from './exercise-picker.js';
 import { createExerciseThumb } from './exercise-thumb.js';
-import { element, button, controlArt } from './ui.js';
+import { element, button, controlArt, openDialog } from './ui.js';
 import { getVolumeSeries, summarizeWorkouts, summarizeLastSession, getTrendPercent } from './analytics-model.js';
 import { createChartRenderer } from './analytics.js';
 
@@ -56,6 +56,8 @@ export function createTrainingView({
     const tabs = {};
     let error = '';
     let restored = false;
+    let completionDialog = null;
+    const shownCompletions = new Set();
     const charts = createChartRenderer({ root });
 
     function exerciseById(id) {
@@ -608,14 +610,73 @@ export function createTrainingView({
         root.append(action('Return to training', () => controller.returnToTraining(), null, 'training-secondary'));
     }
 
+    function planAnotherSession() {
+        controller.snapshot = null;
+        groups = [];
+        groupIndex = 0;
+    }
+
     function renderCompleted() {
         heading('SESSION COMPLETE', 'Work saved.');
         root.append(element('p', 'intro-copy', `${controller.snapshot.workouts.length} sets saved. Your goals did not need to be met to finish.`));
-        root.append(action('Plan another session', () => {
-            controller.snapshot = null;
-            groups = [];
-            groupIndex = 0;
-        }, null, 'button button-primary'));
+        root.append(action('Plan another session', planAnotherSession, null, 'button button-primary'));
+    }
+
+    function showCompletion() {
+        const { session, workouts } = controller.snapshot;
+        if (controller.busy || controller.pending || shownCompletions.has(session.id)) return;
+
+        const summary = summarizeSession(getExercises(), workouts);
+        const { dialog, body, close } = openDialog('Workout complete');
+        completionDialog = dialog;
+        dialog.classList.add('completion-dialog');
+        const hero = element('div', 'completion-hero');
+        const sigil = element('div', 'completion-sigil');
+        sigil.setAttribute('aria-hidden', 'true');
+        sigil.append(element('span', '', 'A'));
+        hero.append(sigil);
+        dialog.prepend(hero);
+        body.append(element('p', 'completion-subtitle', 'Session saved'));
+
+        const stats = element('div', 'completion-stats');
+        const number = (value, maximumSignificantDigits = 15) => value === null
+            ? 'Unavailable'
+            : value.toLocaleString(undefined, { maximumSignificantDigits });
+        [
+            ['Weighted volume · kg×reps', number(summary.weightedVolume), 'wide'],
+            ['Unweighted reps', number(summary.unweightedReps), 'wide'],
+            ['Sets', number(summary.setCount), ''],
+            ['Exercises', number(summary.exerciseCount), ''],
+            ['XP earned', session.completionXpAwarded == null ? 'Unavailable' : `+${number(session.completionXpAwarded)}`, 'xp']
+        ].forEach(([label, value, variant]) => {
+            const card = element('div', `completion-stat ${variant}`);
+            card.append(element('strong', '', value), element('span', '', label));
+            stats.append(card);
+        });
+        body.append(stats);
+        if (summary.unavailableSets) {
+            body.append(element('p', 'completion-note', 'Some saved sets reference unavailable exercise information.'));
+        }
+
+        const details = element('details', 'completion-details');
+        details.append(element('summary', '', 'View details'));
+        const list = element('div', 'completion-sets');
+        if (!summary.exercises.length) list.append(element('p', '', 'No sets logged.'));
+        summary.exercises.forEach(({ exerciseId, exercise, sets }) => {
+            const row = element('p', 'completion-exercise');
+            const name = exercise?.name || `Unavailable exercise · ${exerciseId}`;
+            const values = sets.map(set => set.weight === null
+                ? `${set.reps} reps`
+                : `${set.reps} × ${number(set.weight, 21)} kg`);
+            row.append(element('strong', '', name), element('span', '', values.join(', ')));
+            list.append(row);
+        });
+        details.append(list);
+        body.append(details, action('Continue', () => {
+            planAnotherSession();
+            close();
+        }, null, 'completion-continue'));
+        shownCompletions.add(session.id);
     }
 
     function render() {
@@ -642,7 +703,10 @@ export function createTrainingView({
             if (editingSession) renderPlanner(true);
             else if (status === 'active') renderActive();
             else if (status === 'review') renderReview();
-            else if (status === 'completed') renderCompleted();
+            else if (status === 'completed') {
+                renderCompleted();
+                showCompletion();
+            }
             else {
                 renderWeekSummary();
                 renderPlanner();
@@ -671,5 +735,11 @@ export function createTrainingView({
         return true;
     }
 
-    return { render, loadLayout, dispose: () => charts.dispose() };
+    return {
+        render, loadLayout,
+        dispose: () => {
+            charts.dispose();
+            if (completionDialog?.open) completionDialog.close();
+        }
+    };
 }

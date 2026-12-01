@@ -24,6 +24,9 @@ class Node {
     append(...nodes) { nodes.forEach(node => { node.parent = this; }); this.children.push(...nodes); }
     prepend(...nodes) { nodes.forEach(node => { node.parent = this; }); this.children.unshift(...nodes); }
     replaceChildren(...nodes) { this.children = []; this.ownText = ''; this.append(...nodes); }
+    remove() { this.parent.children = this.parent.children.filter(node => node !== this); }
+    showModal() { this.open = true; }
+    close() { this.open = false; this.listeners.close?.(); }
     async click() { if (!this.disabled) await this.listeners.click?.(); }
 }
 
@@ -31,10 +34,14 @@ function find(root, predicate) {
     return [root, ...root.children.flatMap(child => find(child, predicate))].filter(predicate);
 }
 
-async function fixture(t, { plannedLayout = layout, catalog = exercises, trainingOptions = {} } = {}) {
+async function fixture(t, {
+    plannedLayout = layout, catalog = exercises, trainingOptions = {}, storage = {}, rerenderOnChange = false
+} = {}) {
     const previousDocument = globalThis.document;
     const previousConfirm = window.confirm;
+    const body = new Node('body');
     globalThis.document = {
+        body,
         createElement: tag => new Node(tag),
         createElementNS: (_, tag) => new Node(tag)
     };
@@ -46,27 +53,30 @@ async function fixture(t, { plannedLayout = layout, catalog = exercises, trainin
         async put(key, value) { records.set(key, structuredClone(value)); },
         async remove(key) { records.delete(key); }
     };
+    let view;
     const options = {
         userId: 'test-user', journal,
+        onChange: () => { if (rerenderOnChange) view?.render(); },
         storage: {
             async getActiveAscendSession() { return null; },
             async startAscendSession(request) {
                 return { session: { ...request, id: request.sessionId, status: 'active' }, goals: [], workouts: [] };
-            }
+            },
+            ...storage
         }
     };
     const controller = createSessionController(options);
     await controller.load();
     await controller.savePlannerDraft(plannedLayout);
     const root = new Node('main');
-    const view = createTrainingView({
+    view = createTrainingView({
         root, controller, getExercises: () => catalog,
         notify: () => {}, ...trainingOptions
     });
     view.render();
     const controls = label => find(root, node => node.tagName === 'button' &&
         (node.ownText === label || node.attributes['aria-label'] === label));
-    return { root, view, controller, journal, options, controls };
+    return { body, root, view, controller, journal, options, controls };
 }
 
 test('Start resolves the current local date at click time, not when the planner opened', async t => {
@@ -260,4 +270,158 @@ test('active and review layout editing use the replacement artwork without chang
         await controls('Cancel')[0].click();
         assert.equal(controller.snapshot.session.status, status);
     }
+});
+
+test('completion opens one saved-session summary after acknowledgement and Continue clears the planner', async t => {
+    const catalog = [
+        ...exercises,
+        { id: 'pull', name: 'Pull-ups', muscle: 'back', requiresWeight: false },
+        { id: 'band', name: 'Band rows', muscle: 'back', requiresWeight: false }
+    ];
+    const review = {
+        session: {
+            id: 'completed-1', date: '2026-12-01', status: 'review', revision: 4,
+            layout: [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }]
+        },
+        goals: [],
+        workouts: [
+            { exerciseId: 'press', reps: 5, weight: 82.5 },
+            { exerciseId: 'pull', reps: 7, weight: null },
+            { exerciseId: 'press', reps: 4, weight: 80 },
+            { exerciseId: 'band', reps: 11, weight: null }
+        ]
+    };
+    let acknowledge;
+    const response = new Promise(resolve => { acknowledge = resolve; });
+    const { body, root, controller, view, controls } = await fixture(t, {
+        catalog,
+        storage: { async finishAscendSession() { return response; } },
+        rerenderOnChange: true
+    });
+    controller.snapshot = review;
+    view.render();
+    const finishing = controls('Finish session')[0].click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(find(body, node => node.tagName === 'dialog').length, 0);
+    assert.equal(controller.busy, true);
+
+    acknowledge({ ...review, session: { ...review.session, status: 'completed', revision: 5, completionXpAwarded: 125 } });
+    await finishing;
+    const dialogs = find(body, node => node.tagName === 'dialog');
+    assert.equal(dialogs.length, 1);
+    const dialog = dialogs[0];
+    assert.match(dialog.textContent, /Workout complete/);
+    assert.match(dialog.textContent, /732\.5.*Weighted volume/);
+    assert.match(dialog.textContent, /18.*Unweighted reps/);
+    assert.match(dialog.textContent, /4.*Sets/);
+    assert.match(dialog.textContent, /3.*Exercises/);
+    assert.match(dialog.textContent, /\+125.*XP earned/);
+    assert.match(dialog.textContent, /View details/);
+    assert.match(dialog.textContent, /Press.*5.*82\.5.*4.*80/);
+    assert.match(dialog.textContent, /Pull-ups.*7/);
+    assert.match(dialog.textContent, /Band rows.*11/);
+    view.render();
+    assert.equal(find(body, node => node.tagName === 'dialog')[0], dialog);
+
+    await find(dialog, node => node.tagName === 'button' && node.ownText === 'Continue')[0].click();
+    assert.equal(find(body, node => node.tagName === 'dialog').length, 0);
+    assert.equal(controller.snapshot, null);
+    assert.deepEqual(controller.plannerDraft, []);
+    assert.doesNotMatch(root.textContent, /Work saved/);
+});
+
+test('a lost finish response waits for retry after reload and does not reopen after dismissal', async t => {
+    const review = {
+        session: { id: 'session-retry', date: '2026-12-01', status: 'review', revision: 1, layout },
+        goals: [], workouts: [{ exerciseId: 'press', reps: 5, weight: 50 }]
+    };
+    const completed = {
+        ...review,
+        session: { ...review.session, status: 'completed', revision: 2, completionXpAwarded: 100 }
+    };
+    let attempts = 0;
+    const { body, controller, view, options, controls } = await fixture(t, {
+        storage: {
+            async getAscendSession() { return completed; },
+            async finishAscendSession() {
+                if (++attempts === 1) throw new Error('Connection lost');
+                return completed;
+            }
+        },
+        rerenderOnChange: true
+    });
+    controller.snapshot = review;
+    view.render();
+    await controls('Finish session')[0].click();
+    assert.equal(find(body, node => node.tagName === 'dialog').length, 0);
+    assert.equal(controller.pending.kind, 'finish');
+
+    const resumedRoot = new Node('main');
+    let resumedView;
+    const resumed = createSessionController({ ...options, onChange: () => resumedView.render() });
+    resumedView = createTrainingView({
+        root: resumedRoot, controller: resumed, getExercises: () => exercises, notify: () => {}
+    });
+    await resumed.load();
+    assert.equal(resumed.snapshot.session.status, 'completed');
+    assert.equal(find(body, node => node.tagName === 'dialog').length, 0);
+    await find(resumedRoot, node => node.tagName === 'button' && node.ownText === 'Retry')[0].click();
+    const dialog = find(body, node => node.tagName === 'dialog')[0];
+    assert.match(dialog.textContent, /\+100.*XP earned/);
+    dialog.close();
+    resumedView.render();
+    assert.equal(find(body, node => node.tagName === 'dialog').length, 0);
+    assert.match(resumedRoot.textContent, /Work saved/);
+});
+
+test('completion shows unavailable metrics when historical receipts or exercise metadata are missing', async t => {
+    const { body, controller, view } = await fixture(t);
+    controller.snapshot = {
+        session: { id: 'older-session', status: 'completed', layout: [], completionXpAwarded: null },
+        goals: [], workouts: [{ exerciseId: 'missing-id', reps: 8, weight: null }]
+    };
+    view.render();
+    const dialog = find(body, node => node.tagName === 'dialog')[0];
+    assert.match(dialog.textContent, /Unavailable.*Weighted volume/);
+    assert.match(dialog.textContent, /Unavailable.*Unweighted reps/);
+    assert.match(dialog.textContent, /Unavailable.*XP earned/);
+    assert.match(dialog.textContent, /Unavailable exercise.*missing-id/);
+    assert.match(dialog.textContent, /8 reps/);
+});
+
+test('completion preserves decimal weights and volume', async t => {
+    const { body, controller, view } = await fixture(t);
+    controller.snapshot = {
+        session: { id: 'precise-session', status: 'completed', layout: [], completionXpAwarded: 0 },
+        goals: [], workouts: [
+            { exerciseId: 'press', reps: 3, weight: 1.2345 },
+            { exerciseId: 'press', reps: 3, weight: 0.1 }
+        ]
+    };
+    view.render();
+    const dialog = find(body, node => node.tagName === 'dialog')[0];
+    assert.match(dialog.textContent, /4\.0035.*Weighted volume/);
+    assert.match(dialog.textContent, /1\.2345 kg/);
+});
+
+test('completion details preserve the saved weight precision', async t => {
+    const { body, controller, view } = await fixture(t);
+    controller.snapshot = {
+        session: { id: 'precise-weight-session', status: 'completed', layout: [], completionXpAwarded: 0 },
+        goals: [], workouts: [{ exerciseId: 'press', reps: 1, weight: 1.2345678901234567 }]
+    };
+    view.render();
+    const dialog = find(body, node => node.tagName === 'dialog')[0];
+    assert.match(dialog.textContent, /1\.2345678901234567 kg/);
+});
+
+test('completion does not expose floating-point noise in volume', async t => {
+    const { body, controller, view } = await fixture(t);
+    controller.snapshot = {
+        session: { id: 'roundoff-session', status: 'completed', layout: [], completionXpAwarded: 0 },
+        goals: [], workouts: [{ exerciseId: 'press', reps: 3, weight: 0.1 }]
+    };
+    view.render();
+    const dialog = find(body, node => node.tagName === 'dialog')[0];
+    assert.match(dialog.textContent, /0\.3 Weighted volume/);
 });

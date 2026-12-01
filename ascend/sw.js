@@ -2,7 +2,7 @@ importScripts('../js/deploy-env.js');
 
 const DEPLOY_ID = DeployEnv.currentDeployId();
 const DEPLOY_KEY = DEPLOY_ID ? `preview-${DEPLOY_ID}` : 'main';
-const CACHE_VERSION = 'v43';
+const CACHE_VERSION = 'v44';
 const STATIC_CACHE = `ascend-${DEPLOY_KEY}-static-${CACHE_VERSION}`;
 const STATIC_SHELL = [
     './index.html',

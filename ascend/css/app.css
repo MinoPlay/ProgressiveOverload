@@ -445,7 +445,9 @@ h2 {
     background: var(--panel);
 }
 .planner-row-title { display: grid; gap: 4px; min-width: 0; width: 100%; }
+.planner-row-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; }
 .planner-row.is-superset { border-left: 3px solid var(--lilac); }
+.planner-exercise-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .planner-exercise + .planner-exercise { padding-top: 8px; border-top: 1px solid var(--line); }
 .planner-row-title small { color: var(--cyan); font: 9px Consolas, monospace; }
 .planner-kind { display: flex; align-items: center; gap: 5px; }

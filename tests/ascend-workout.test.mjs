@@ -186,3 +186,66 @@ test('exercise progression distinguishes loading, failed history with retry, and
     view.render();
     assert.match(root.textContent, /No previous training/);
 });
+
+test('planner groups put layout controls in the header and replacement beside each exercise name', async t => {
+    const plannedLayout = [
+        { id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] },
+        { id: 'single', type: 'single', exerciseIds: ['curl'] }
+    ];
+    const catalog = [...exercises,
+        { id: 'pull', name: 'Pull-ups', muscle: 'back', requiresWeight: false },
+        { id: 'curl', name: 'Curl', muscle: 'biceps', requiresWeight: true }
+    ];
+    const { root, controls, controller, view, options } = await fixture(t, { plannedLayout, catalog });
+    const rows = find(root, node => node.className?.split(' ').includes('planner-row'));
+    for (const [index, row] of rows.entries()) {
+        const header = find(row, node => node.className === 'planner-row-header')[0];
+        assert.ok(header);
+        assert.equal(row.children[0].children[0], header);
+        assert.equal(find(header, node => node.className === 'planner-kind').length, 1);
+        assert.equal(find(header, node => node.attributes['aria-label']?.startsWith('Replace ')).length, 0);
+        const titles = find(row, node => node.className === 'planner-exercise-title');
+        assert.equal(titles.length, plannedLayout[index].exerciseIds.length);
+        for (const title of titles) {
+            const name = title.children.find(node => node.tagName === 'strong').textContent;
+            const replace = find(title, node => node.attributes['aria-label'] === `Replace ${name}`)[0];
+            assert.ok(replace);
+            assert.match(replace.children[0].src, /\/controls\/swap\.png$/);
+        }
+    }
+    assert.equal(controls('Move group up')[0].disabled, true);
+    assert.equal(controls('Move group down')[1].disabled, true);
+    await controls('Move group down')[0].click();
+    assert.deepEqual(controller.plannerDraft.map(group => group.id), ['single', 'pair']);
+    await controls('Unlink superset')[0].click();
+    assert.deepEqual(controller.plannerDraft.map(group => group.exerciseIds), [['curl'], ['press'], ['pull']]);
+    await controls('Remove group')[0].click();
+    assert.deepEqual(controller.plannerDraft.map(group => group.exerciseIds), [['press'], ['pull']]);
+    const resumed = createSessionController(options);
+    await resumed.load();
+    assert.deepEqual(resumed.plannerDraft, controller.plannerDraft);
+    controller.pending = { kind: 'start' };
+    view.render();
+    for (const label of ['Replace Press', 'Move group down', 'Remove group']) {
+        assert.equal(controls(label)[0].disabled, true);
+    }
+});
+
+test('active and review layout editing use the replacement artwork without changing the edit flow', async t => {
+    const { root, view, controller, controls } = await fixture(t);
+    for (const status of ['active', 'review']) {
+        controller.snapshot = {
+            session: { status, id: 'active', date: '2026-12-01', layout },
+            goals: [{ exerciseId: 'press', goalVolume: null }], workouts: []
+        };
+        view.render();
+        const edit = controls('Replace session layout')[0];
+        assert.equal(edit.ownText, '');
+        assert.match(edit.children[0].src, /\/controls\/swap\.png$/);
+        await edit.click();
+        assert.equal(find(root, node => node.className === 'planner-exercise-title').length, 1);
+        assert.equal(controls('Save session layout').length, 1);
+        await controls('Cancel')[0].click();
+        assert.equal(controller.snapshot.session.status, status);
+    }
+});

@@ -164,7 +164,7 @@ export function createLibraryView({ root, storage, getExercises, getTemplates, g
             );
             const actions = element('div', 'library-actions');
             actions.append(
-                button('Edit', 'training-button', () => openEditor(exercise)),
+                iconButton('swap', `Replace ${exercise.name}`, 'training-icon', () => openEditor(exercise)),
                 iconButton('remove', `Delete ${exercise.name}`, 'training-icon library-danger', () => {
                     const reason = exerciseRestriction(exercise, getSession());
                     if (reason) {

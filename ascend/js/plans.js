@@ -240,7 +240,7 @@ export function createPlansView({ root, storage, getExercises, getTemplates, onC
                         notify(error.message, true);
                     }
                 }),
-                button('Edit', 'training-button', () => openEditor(template)),
+                iconButton('swap', `Replace ${template.name}`, 'training-icon', () => openEditor(template)),
                 iconButton('remove', `Delete ${template.name}`, 'training-icon library-danger', () => confirmRemoval({
                     title: 'Delete plan?',
                     message: `Delete “${template.name}”? Logged training is not affected.`,

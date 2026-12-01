@@ -228,18 +228,18 @@
     {
       "equipmentType": "barbell",
       "id": "1769598356912_bentoverrows",
-      "lastDate": "2026-11-27",
+      "lastDate": "2026-12-01",
       "lastSets": [
         {
-          "reps": 16,
+          "reps": 20,
           "weight": 60
         },
         {
-          "reps": 11,
+          "reps": 15,
           "weight": 80
         },
         {
-          "reps": 11,
+          "reps": 13,
           "weight": 80
         }
       ],

@@ -498,7 +498,12 @@ export const Storage = {
             this.generateAndSaveStatsSummary();
         }
 
-        await this._syncExerciseLastSets(newWorkouts);
+        // The workouts are already saved; failing here would invite a duplicate resubmit
+        try {
+            await this._syncExerciseLastSets(newWorkouts);
+        } catch (err) {
+            console.warn('Saved workouts, but could not update exercise last sets:', err);
+        }
         return newWorkouts;
     },
 

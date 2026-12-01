@@ -147,9 +147,7 @@ export function createTrainingView({
         trend.setAttribute('aria-label', `${exercise.name} daily volume progression`);
         const max = Math.max(1, ...values);
         values.forEach((value, index) => {
-            const direction = index === 0 || value === values[index - 1] ? 'flat'
-                : value > values[index - 1] ? 'up' : 'down';
-            const bar = button('', `volume-trend-bar is-${direction}`, () => {
+            const bar = button('', 'volume-trend-bar', () => {
                 caption.textContent = describe(index);
             }, `${dates[index]}: ${value.toLocaleString()} ${unit}`);
             bar.style.height = `${Math.max(4, value / max * 100)}%`;

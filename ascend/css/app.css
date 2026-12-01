@@ -586,7 +586,7 @@ h2 {
     max-width: 100%;
     overflow-x: auto;
 }
-.exercise-filter-row > .filter-chip { flex: 0 0 44px; }
+.exercise-filter-row > .filter-chip { flex: 0 0 64px; }
 .exercise-chip {
     padding: 2px;
     border-radius: 9px;
@@ -621,9 +621,7 @@ summary { cursor: pointer; min-height: 32px; align-content: center; }
 .exercise-progression { margin: 8px 0; }
 .progression-caption { margin: 5px 0 0; color: var(--muted); font: 10px Consolas, monospace; }
 .volume-trend { display: flex; align-items: end; gap: 4px; height: 55px; margin-top: 8px; }
-.volume-trend-bar { flex: 1; min-width: 4px; padding: 0; border: 0; background: var(--gold); cursor: pointer; }
-.volume-trend-bar.is-up { background: var(--cyan); }
-.volume-trend-bar.is-down { background: var(--danger); }
+.volume-trend-bar { flex: 1; min-width: 4px; padding: 0; border: 0; background: var(--lilac); cursor: pointer; }
 .volume-trend-bar:focus-visible { outline: 2px solid var(--cyan); }
 .app-preferences { display: grid; gap: 8px; margin-top: 12px; }
 .app-preferences .muted { margin: 0; font-size: 11px; }

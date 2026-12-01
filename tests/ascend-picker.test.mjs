@@ -62,7 +62,7 @@ test('category filters show accessible icons and retain toggle and reset behavio
         .flatMap(group => group.children);
     assert.equal(chips().length, 16);
     assert.deepEqual(root.children.filter(node => node.attributes.role === 'group')
-        .map(group => group.style['--per-row']), [4, 5]);
+        .map(group => group.attributes['aria-label']), ['Equipment', 'Muscle group']);
     for (const chip of chips()) {
         assert.ok(chip.attributes['aria-label']);
         assert.equal(chip.title, chip.attributes['aria-label']);

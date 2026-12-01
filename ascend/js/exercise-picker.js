@@ -25,10 +25,9 @@ export function createFilters({ root, exercises, filters, onChange, searchable =
         root.append(search);
     }
     function row(name, options, field) {
-        const group = element('div', 'filter-chips exercise-categories');
+        const group = element('div', 'filter-chips exercise-categories exercise-filter-row');
         group.setAttribute('role', 'group');
         group.setAttribute('aria-label', name);
-        group.style.setProperty('--per-row', Math.ceil(options.length / 2));
         options.forEach(([value, label]) => {
             const chip = createExerciseChip(value, label, () => {
                 filters[field] = filters[field] === value ? '' : value;

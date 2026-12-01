@@ -136,6 +136,37 @@ export function getVolumeSeries(exercises, workouts, row) {
 }
 
 /**
+ * Summarize an exercise's most recent training day.
+ * @param {object} exercise
+ * @param {Array<object>} workouts
+ * @returns {{date: string, sets: number, repsMin: number, repsMax: number, topWeight: number|null}|null}
+ */
+export function summarizeLastSession(exercise, workouts) {
+    const sets = workouts.filter(workout => workout.exerciseId === exercise.id);
+    if (!sets.length) return null;
+    const date = sets.reduce((latest, workout) => workout.date > latest ? workout.date : latest, '');
+    const lastSets = sets.filter(workout => workout.date === date);
+    const reps = lastSets.map(workout => workout.reps);
+    return {
+        date,
+        sets: lastSets.length,
+        repsMin: Math.min(...reps),
+        repsMax: Math.max(...reps),
+        topWeight: exercise.requiresWeight ? Math.max(...lastSets.map(workout => workout.weight || 0)) : null
+    };
+}
+
+/**
+ * Percent change from the first to the last value, rounded.
+ * @param {number[]} values
+ * @returns {number|null} Null with fewer than two values or a nonpositive start.
+ */
+export function getTrendPercent(values) {
+    if (values.length < 2 || values[0] <= 0) return null;
+    return Math.round((values[values.length - 1] - values[0]) / values[0] * 100);
+}
+
+/**
  * Summarize training days and muscle exercise-days within a date range.
  * @param {Array<object>} exercises
  * @param {Array<object>} workouts

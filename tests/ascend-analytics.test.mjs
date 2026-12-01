@@ -10,7 +10,9 @@ import {
     comparePeriod,
     getTrainingWeeks,
     groupProgressExercises,
-    getExerciseProgress
+    getExerciseProgress,
+    summarizeLastSession,
+    getTrendPercent
 } from '../ascend/js/analytics-model.js';
 
 const exercises = [
@@ -182,4 +184,24 @@ test('empty data produces safe empty summaries and progress', () => {
     assert.deepEqual(getExerciseProgress(exercises[0], []).values, []);
     assert.deepEqual(groupProgressExercises(exercises, []), []);
     assert.deepEqual(rankSupersets(exercises, []), []);
+});
+
+test('last session summary uses only the latest day, with BW for unweighted exercises', () => {
+    const workouts = [
+        set('a', '2026-11-01', { reps: 12, weight: 90 }),
+        set('a', '2026-11-03', { reps: 8, weight: 60 }),
+        set('a', '2026-11-03', { reps: 10, weight: 65 }),
+        set('b', '2026-11-03', { reps: 12, weight: null })
+    ];
+    assert.deepEqual(summarizeLastSession(exercises[0], workouts),
+        { date: '2026-11-03', sets: 2, repsMin: 8, repsMax: 10, topWeight: 65 });
+    assert.equal(summarizeLastSession(exercises[1], workouts).topWeight, null);
+    assert.equal(summarizeLastSession(exercises[2], workouts), null);
+});
+
+test('trend compares the last value with the first and is absent without a positive start', () => {
+    assert.equal(getTrendPercent([100, 50, 112]), 12);
+    assert.equal(getTrendPercent([200, 150]), -25);
+    assert.equal(getTrendPercent([100]), null);
+    assert.equal(getTrendPercent([0, 10]), null);
 });

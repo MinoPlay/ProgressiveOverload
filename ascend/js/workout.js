@@ -6,7 +6,7 @@ import { formatDate } from '../../js/utils.js';
 import { createExercisePicker } from './exercise-picker.js';
 import { createExerciseThumb } from './exercise-thumb.js';
 import { element, button, controlArt } from './ui.js';
-import { getVolumeSeries, summarizeWorkouts } from './analytics-model.js';
+import { getVolumeSeries, summarizeWorkouts, summarizeLastSession, getTrendPercent } from './analytics-model.js';
 import { createChartRenderer } from './analytics.js';
 
 function glyph(direction) {
@@ -122,25 +122,33 @@ export function createTrainingView({
             (!session || set.sessionId !== session.id));
     }
 
-    function renderExerciseProgression(exercise) {
-        const overview = element('div', 'exercise-progression');
-        overview.setAttribute('aria-label', `${exercise.name} progression`);
+    /** Append loading/error/empty states, returning the latest 15 daily volumes when history exists. */
+    function progressionSeries(overview, exercise) {
         const status = getHistoryStatus();
         if (status !== 'ready') {
             overview.append(element('p', status === 'error' ? 'analytics-error' : 'analytics-empty',
                 status === 'error' ? `Could not load progression: ${getHistoryError()}` : 'Loading progression…'));
             if (status === 'error') overview.append(button('Retry progression', 'training-button', onRetryHistory));
-            return overview;
+            return null;
         }
         const { labels, datasets } = getVolumeSeries([exercise], previousWorkouts(), { id: exercise.id });
         if (!labels.length) {
             overview.append(element('p', 'muted', 'No previous training saved.'));
-            return overview;
+            return null;
         }
         const dates = labels.slice(-15);
         const values = datasets[0].values.slice(-15);
         const unit = exercise.requiresWeight ? 'kg·reps' : 'reps';
         const describe = index => `${dates[index]} · ${values[index].toLocaleString()} ${unit}`;
+        return { dates, values, unit, describe };
+    }
+
+    function renderExerciseProgression(exercise) {
+        const overview = element('div', 'exercise-progression');
+        overview.setAttribute('aria-label', `${exercise.name} progression`);
+        const series = progressionSeries(overview, exercise);
+        if (!series) return overview;
+        const { dates, values, unit, describe } = series;
         const caption = element('p', 'progression-caption', describe(dates.length - 1));
         const trend = element('div', 'volume-trend');
         trend.setAttribute('role', 'group');
@@ -155,6 +163,60 @@ export function createTrainingView({
         });
         overview.append(element('span', 'training-label', 'VOLUME PROGRESSION'), trend, caption);
         return overview;
+    }
+
+    function renderPlannerProgression(exercise) {
+        const overview = element('div', 'exercise-progression planner-progression');
+        overview.setAttribute('aria-label', `${exercise.name} progression`);
+        const series = progressionSeries(overview, exercise);
+        if (!series) return overview;
+        const { dates, values, unit, describe } = series;
+        const percent = getTrendPercent(values);
+        if (percent !== null) {
+            const sign = percent > 0 ? '+' : percent < 0 ? '−' : '';
+            const pill = element('span', `planner-trend${percent > 0 ? ' is-up' : percent < 0 ? ' is-down' : ''}`,
+                `${sign}${Math.abs(percent)}%`);
+            pill.setAttribute('aria-label', `Volume ${sign}${Math.abs(percent)}% since ${dates[0]}`);
+            overview.append(pill);
+        }
+        const caption = element('p', 'progression-caption', describe(dates.length - 1));
+        const spark = element('div', 'planner-sparkline');
+        spark.setAttribute('role', 'group');
+        spark.setAttribute('aria-label', `${exercise.name} daily volume progression`);
+        const min = Math.min(...values);
+        const max = Math.max(...values);
+        const points = values.map((value, index) => [
+            values.length === 1 ? 50 : 4 + index / (values.length - 1) * 92,
+            max === min ? 50 : 88 - (value - min) / (max - min) * 76
+        ]);
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 100 100');
+        svg.setAttribute('preserveAspectRatio', 'none');
+        svg.setAttribute('aria-hidden', 'true');
+        const area = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+        area.setAttribute('class', 'planner-spark-area');
+        area.setAttribute('points', [
+            `${points[0][0]},100`,
+            ...points.map(point => point.join(',')),
+            `${points[points.length - 1][0]},100`
+        ].join(' '));
+        svg.append(area);
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        line.setAttribute('points', points.map(point => point.join(',')).join(' '));
+        line.setAttribute('vector-effect', 'non-scaling-stroke');
+        svg.append(line);
+        spark.append(svg);
+        overview.append(spark, caption);
+        return overview;
+    }
+
+    function plannerStats(exercise) {
+        if (getHistoryStatus() !== 'ready') return null;
+        const last = summarizeLastSession(exercise, previousWorkouts());
+        if (!last) return null;
+        const reps = last.repsMin === last.repsMax ? last.repsMin : `${last.repsMin}–${last.repsMax}`;
+        const load = last.topWeight === null ? 'BW' : `${last.topWeight.toLocaleString()} kg`;
+        return element('p', 'planner-stats', `${last.sets} × ${reps} reps • ${load}`);
     }
 
     function renderPlanner(isEditing = false) {
@@ -178,34 +240,52 @@ export function createTrainingView({
         root.append(plannerActions);
 
         const list = element('div', 'planner-list');
+        const counts = { single: 0, superset: 0 };
         groups.forEach((group, index) => {
-            const row = element('div', `planner-row${group.type === 'superset' ? ' is-superset' : ''}`);
+            const isSuperset = group.type === 'superset';
+            const row = element('div', `planner-row${isSuperset ? ' is-superset' : ''}`);
             const description = element('div', 'planner-row-title');
             const names = group.exerciseIds.map(id => exerciseCatalog.get(id)?.name || 'Unavailable exercise');
             const header = element('div', 'planner-row-header');
-            const kind = element('small', 'planner-kind', group.type === 'superset' ? 'SUPERSET' : 'EXERCISE');
-            if (group.type === 'superset') kind.prepend(controlArt('superset'));
-            header.append(kind);
+            const badge = element('span', 'planner-badge', isSuperset ? 'S' : 'E');
+            badge.setAttribute('aria-hidden', 'true');
+            const headingText = element('div', 'planner-heading');
+            headingText.append(element('strong', '', `${isSuperset ? 'Superset' : 'Exercise'} ${++counts[group.type]}`));
+            const muscles = [...new Set(group.exerciseIds.map(id => exerciseCatalog.get(id)?.muscle).filter(Boolean))];
+            if (muscles.length) headingText.append(element('small', 'planner-meta', muscles.join(' • ')));
+            header.append(badge, headingText);
             description.append(header);
             group.exerciseIds.forEach((id, exerciseIndex) => {
-                const exerciseRow = element('div', 'planner-exercise');
-                const title = element('div', 'planner-exercise-title');
-                title.append(element('strong', '', names[exerciseIndex]),
-                    artAction('swap', `Replace ${names[exerciseIndex]}`, () => createExercisePicker({
-                        title: `Replace ${names[exerciseIndex]}`,
-                        exercises: getExercises(),
-                        excludeIds: groups.flatMap(item => item.exerciseIds),
-                        onSelect: async exercise => {
-                            const nextGroups = structuredClone(groups);
-                            nextGroups[index].exerciseIds[exerciseIndex] = exercise.id;
-                            if (!isEditing) await controller.savePlannerDraft(nextGroups);
-                            groups = nextGroups;
-                            render();
-                        }
-                    })));
-                exerciseRow.append(title);
+                if (exerciseIndex > 0) {
+                    const connector = element('div', 'planner-connector');
+                    connector.setAttribute('aria-hidden', 'true');
+                    connector.append(controlArt('link'));
+                    description.append(connector);
+                }
                 const exercise = exerciseCatalog.get(id);
-                if (exercise) exerciseRow.append(renderExerciseProgression(exercise));
+                const exerciseRow = element('div', 'planner-exercise');
+                const media = element('div', 'planner-media');
+                if (exercise) media.append(...[createExerciseThumb(exercise)].filter(Boolean));
+                media.append(artAction('swap', `Replace ${names[exerciseIndex]}`, () => createExercisePicker({
+                    title: `Replace ${names[exerciseIndex]}`,
+                    exercises: getExercises(),
+                    excludeIds: groups.flatMap(item => item.exerciseIds),
+                    onSelect: async replacement => {
+                        const nextGroups = structuredClone(groups);
+                        nextGroups[index].exerciseIds[exerciseIndex] = replacement.id;
+                        if (!isEditing) await controller.savePlannerDraft(nextGroups);
+                        groups = nextGroups;
+                        render();
+                    }
+                }), 'planner-replace'));
+                const info = element('div', 'planner-exercise-info');
+                const title = element('div', 'planner-exercise-title');
+                title.append(element('strong', '', names[exerciseIndex]));
+                if (exercise?.muscle) title.append(element('span', 'muscle-chip', exercise.muscle));
+                info.append(title);
+                if (exercise) info.append(...[plannerStats(exercise)].filter(Boolean));
+                exerciseRow.append(media, info);
+                if (exercise) exerciseRow.append(renderPlannerProgression(exercise));
                 description.append(exerciseRow);
             });
             if (group.exerciseIds.some(id => !exerciseCatalog.has(id))) {

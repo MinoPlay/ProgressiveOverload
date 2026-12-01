@@ -144,7 +144,16 @@ test('supersets keep separate exercise rows with visible daily volume progressio
     assert.match(plannerRows[0].textContent, /Press/);
     assert.doesNotMatch(plannerRows[0].textContent, /Pull-ups/);
     assert.match(plannerRows[1].textContent, /Pull-ups/);
-    assert.equal(find(root, node => node.className === 'exercise-progression').length, 2);
+    assert.match(find(root, node => node.className === 'planner-heading')[0].textContent, /Superset 1 chest • back/);
+    assert.deepEqual(find(root, node => node.className === 'planner-stats').map(node => node.textContent),
+        ['1 × 10 reps • 99 kg', '1 × 12 reps • BW']);
+    assert.deepEqual(find(root, node => node.className?.startsWith('planner-trend')).map(node => node.textContent), ['+395%']);
+    assert.equal(find(root, node => node.className === 'exercise-progression planner-progression').length, 2);
+    const spark = find(plannerRows[0], node => node.className === 'planner-sparkline')[0];
+    assert.equal(find(spark, node => node.attributes.class === 'planner-spark-area').length, 1);
+    assert.equal(find(spark, node => node.tagName === 'polyline').length, 1);
+    assert.equal(find(spark, node => node.className === 'planner-spark-dot').length, 0);
+    assert.match(plannerRows[0].textContent, /2026-12-01 · 990 kg·reps/);
     controller.snapshot = {
         session: { id: 'active', status: 'active', date: '2026-12-01', layout: plannedLayout },
         goals: [{ exerciseId: 'press', goalVolume: 500 }, { exerciseId: 'pull', goalVolume: 12 }],
@@ -187,7 +196,7 @@ test('exercise progression distinguishes loading, failed history with retry, and
     assert.match(root.textContent, /No previous training/);
 });
 
-test('planner groups put layout controls in the header and replacement beside each exercise name', async t => {
+test('planner groups put layout controls in the header and replacement on each exercise thumbnail', async t => {
     const plannedLayout = [
         { id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] },
         { id: 'single', type: 'single', exerciseIds: ['curl'] }
@@ -202,13 +211,16 @@ test('planner groups put layout controls in the header and replacement beside ea
         const header = find(row, node => node.className === 'planner-row-header')[0];
         assert.ok(header);
         assert.equal(row.children[0].children[0], header);
-        assert.equal(find(header, node => node.className === 'planner-kind').length, 1);
+        assert.equal(find(header, node => node.className === 'planner-badge')[0].textContent,
+            plannedLayout[index].type === 'superset' ? 'S' : 'E');
         assert.equal(find(header, node => node.attributes['aria-label']?.startsWith('Replace ')).length, 0);
-        const titles = find(row, node => node.className === 'planner-exercise-title');
-        assert.equal(titles.length, plannedLayout[index].exerciseIds.length);
-        for (const title of titles) {
+        const exerciseRows = find(row, node => node.className === 'planner-exercise');
+        assert.equal(exerciseRows.length, plannedLayout[index].exerciseIds.length);
+        for (const exerciseRow of exerciseRows) {
+            const title = find(exerciseRow, node => node.className === 'planner-exercise-title')[0];
             const name = title.children.find(node => node.tagName === 'strong').textContent;
-            const replace = find(title, node => node.attributes['aria-label'] === `Replace ${name}`)[0];
+            const media = find(exerciseRow, node => node.className === 'planner-media')[0];
+            const replace = find(media, node => node.attributes['aria-label'] === `Replace ${name}`)[0];
             assert.ok(replace);
             assert.match(replace.children[0].src, /\/controls\/swap\.png$/);
         }

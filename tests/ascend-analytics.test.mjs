@@ -7,7 +7,10 @@ import {
     rankSupersets,
     getVolumeSeries,
     summarizeWorkouts,
-    getProgressSeries
+    comparePeriod,
+    getTrainingWeeks,
+    groupProgressExercises,
+    getExerciseProgress
 } from '../ascend/js/analytics-model.js';
 
 const exercises = [
@@ -86,15 +89,12 @@ test('volume drilldown separates kg-reps and reps and limits supersets to their 
     });
 });
 
-test('summaries count training days and exercise-days rather than sets and never combine volume units', () => {
+test('summaries count training days and exercise-days rather than sets', () => {
     const summary = summarizeWorkouts(exercises, [
         set('a', '2026-01-01'), set('a', '2026-01-01'), set('c', '2026-01-01'),
         set('a', '2026-01-02'), set('b', '2026-01-02'), set('deleted', '2026-01-02')
     ], { start: '2026-01-01', end: '2026-01-02' });
     assert.equal(summary.days, 2);
-    assert.equal(summary.sets, 6);
-    assert.equal(summary.weightedVolume, 200);
-    assert.equal(summary.unweightedReps, 10);
     assert.equal(summary.unknownSets, 1);
     assert.deepEqual(summary.muscles, [
         { name: 'back', sessions: 1, exercises: 1 },
@@ -103,43 +103,83 @@ test('summaries count training days and exercise-days rather than sets and never
     assert.equal(summary.weeks[0].frequency, 2);
 });
 
-test('progress uses chronological first-three-day baselines and helper PR/1RM calculations', () => {
+test('period comparisons use the immediately preceding calendar month across year boundaries', () => {
+    const now = new Date(2026, 0, 15, 12);
     const workouts = [
-        set('a', '2026-01-04', { weight: 40 }),
-        set('a', '2026-01-01', { weight: 10 }),
-        set('a', '2026-01-03', { weight: 30 }),
-        set('a', '2026-01-02', { weight: 20 })
+        set('a', '2025-12-01'), set('a', '2025-12-01'), set('c', '2025-12-01'), set('b', '2025-12-31'),
+        set('a', '2026-01-05'), set('a', '2026-01-06'), set('c', '2026-01-06'),
+        set('a', '2025-11-30')
     ];
-    const result = getProgressSeries(exercises, workouts, { exerciseId: 'a', metric: 'relative' });
-    assert.deepEqual(result.labels, ['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04']);
-    assert.deepEqual(result.datasets[0].values, [50, 100, 150, 200]);
-    assert.equal(result.records.length, 4);
-    assert.ok(result.estimated1RM > 40);
-    assert.deepEqual(getProgressSeries(exercises, workouts, { exerciseId: 'a', metric: 'weight' })
-        .datasets[0].values, [100, 200, 300, 400]);
+    const month = comparePeriod(exercises, workouts, 'monthly', 0, now);
+    assert.deepEqual([month.days, month.previousDays, month.totalSessions], [2, 2, 2]);
+    assert.deepEqual(month.muscles, [
+        { name: 'chest', sessions: 2, exercises: 3, previousSessions: 1, previousExercises: 2 }
+    ]);
+    const december = comparePeriod(exercises, workouts, 'monthly', -1, now);
+    assert.deepEqual([december.range.start, december.days, december.previousDays], ['2025-12-01', 2, 1]);
+    assert.deepEqual(december.muscles.map(muscle => [muscle.name, muscle.sessions, muscle.previousSessions]), [
+        ['back', 1, 0], ['chest', 1, 1]
+    ]);
 });
 
-test('muscle relative progress averages normalized exercises rather than mixing raw units', () => {
-    const sameMuscle = exercises.map(exercise => ({ ...exercise, muscle: 'chest' }));
+test('weekly comparison bounds Monday weeks and handles empty periods', () => {
+    const now = new Date(2026, 0, 7, 12);
+    const week = comparePeriod(exercises, [set('a', '2025-12-29'), set('a', '2026-01-04'), set('b', '2025-12-28')], 'weekly', 0, now);
+    assert.deepEqual([week.range.start, week.range.end, week.days, week.previousDays], ['2026-01-05', '2026-01-07', 0, 2]);
+    assert.deepEqual(week.muscles, []);
+});
+
+test('training weeks keep the latest twelve aggregated weeks with muscle exercise-day counts', () => {
+    const day = index => {
+        const date = new Date(2026, 0, 5 + index * 7);
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    };
+    const workouts = Array.from({ length: 14 }, (_, index) => set('a', day(index)));
+    workouts.push(set('c', day(13)), set('c', day(13)), set('a', day(13)));
+    const weeks = getTrainingWeeks(exercises, workouts);
+    assert.deepEqual([weeks.length, weeks[0].weekStart, weeks.at(-1).weekStart], [12, '2026-01-19', '2026-04-06']);
+    assert.deepEqual([weeks.at(-1).frequency, weeks.at(-1).muscleGroupCounts.chest], [1, 2]);
+});
+
+test('progress groups only exercises with history by muscle, ordered by training days', () => {
+    const groups = groupProgressExercises([...exercises, { id: 'd', name: 'Delta', muscle: '' }], [
+        set('c', '2026-01-01'), set('c', '2026-01-02'), set('a', '2026-01-01'), set('d', '2026-01-01')
+    ]);
+    assert.deepEqual(groups.map(group => [group.muscle, group.exercises.map(item => [item.exercise.name, item.sessions])]), [
+        ['chest', [['Gamma', 2], ['Alpha', 1]]],
+        ['other', [['Delta', 1]]]
+    ]);
+});
+
+test('weight progress is the heaviest set per day, not volume', () => {
     const workouts = [
-        set('a', '2026-01-01', { weight: 10 }), set('a', '2026-01-02', { weight: 30 }),
-        set('b', '2026-01-01', { reps: 10 }), set('b', '2026-01-02', { reps: 30 })
+        set('a', '2026-01-02', { weight: 50, reps: 2 }), set('a', '2026-01-02', { weight: 20, reps: 20 }),
+        set('a', '2026-01-01', { weight: 0, reps: 10 })
     ];
-    const relative = getProgressSeries(sameMuscle, workouts, { muscle: 'chest', metric: 'relative' });
-    assert.deepEqual(relative.datasets[0].values, [50, 150]);
-    const volume = getProgressSeries(sameMuscle, workouts, { muscle: 'chest', metric: 'weight' });
-    assert.deepEqual(volume.datasets.map(dataset => dataset.label), ['Volume (kg-reps)', 'Reps (unweighted)']);
-});
-
-test('empty data produces safe empty summaries and progress without invented records', () => {
-    assert.equal(summarizeWorkouts(exercises, []).days, 0);
-    assert.deepEqual(getProgressSeries(exercises, [], { muscle: 'chest' }).datasets, []);
-    assert.deepEqual(rankSupersets(exercises, []), []);
-});
-
-test('uncategorized exercises remain selectable as the other muscle', () => {
-    const result = getProgressSeries([{ ...exercises[0], muscle: '' }], [set('a', '2026-01-01')], {
-        muscle: 'other', metric: 'reps'
+    assert.deepEqual(getExerciseProgress(exercises[0], workouts, 'weight'), {
+        metric: 'weight', labels: ['2026-01-01', '2026-01-02'], values: [0, 50]
     });
-    assert.deepEqual(result.datasets[0].values, [10]);
+    assert.deepEqual(getExerciseProgress(exercises[0], workouts, 'reps').values, [10, 22]);
+});
+
+test('relative progress uses chronological first-three-day baselines and stays finite at zero', () => {
+    const workouts = [
+        set('a', '2026-01-04', { weight: 40 }), set('a', '2026-01-01', { weight: 10 }),
+        set('a', '2026-01-03', { weight: 30 }), set('a', '2026-01-02', { weight: 20 })
+    ];
+    assert.deepEqual(getExerciseProgress(exercises[0], workouts).values, [50, 100, 150, 200]);
+    const zero = getExerciseProgress(exercises[0], [set('a', '2026-01-01', { weight: 0 })]);
+    assert.deepEqual(zero.values, [0]);
+});
+
+test('unweighted exercises fall back from weight to reps', () => {
+    const progress = getExerciseProgress(exercises[1], [set('b', '2026-01-01', { weight: null }), set('b', '2026-01-01', { reps: 5 })], 'weight');
+    assert.deepEqual(progress, { metric: 'reps', labels: ['2026-01-01'], values: [15] });
+});
+
+test('empty data produces safe empty summaries and progress', () => {
+    assert.equal(summarizeWorkouts(exercises, []).days, 0);
+    assert.deepEqual(getExerciseProgress(exercises[0], []).values, []);
+    assert.deepEqual(groupProgressExercises(exercises, []), []);
+    assert.deepEqual(rankSupersets(exercises, []), []);
 });

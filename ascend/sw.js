@@ -2,7 +2,7 @@ importScripts('../js/deploy-env.js');
 
 const DEPLOY_ID = DeployEnv.currentDeployId();
 const DEPLOY_KEY = DEPLOY_ID ? `preview-${DEPLOY_ID}` : 'main';
-const CACHE_VERSION = 'v36';
+const CACHE_VERSION = 'v38';
 const STATIC_CACHE = `ascend-${DEPLOY_KEY}-static-${CACHE_VERSION}`;
 const STATIC_SHELL = [
     './index.html',
@@ -46,6 +46,22 @@ const STATIC_SHELL = [
     './assets/exercises/forearms.png',
     './assets/exercises/core.png',
     './assets/exercises/neck.png',
+    './assets/controls/train.png',
+    './assets/controls/journal.png',
+    './assets/controls/library.png',
+    './assets/controls/system.png',
+    './assets/controls/arrow-up.png',
+    './assets/controls/arrow-down.png',
+    './assets/controls/arrow-left.png',
+    './assets/controls/arrow-right.png',
+    './assets/controls/add-exercise.png',
+    './assets/controls/start-session.png',
+    './assets/controls/swap.png',
+    './assets/controls/link.png',
+    './assets/controls/superset.png',
+    './assets/controls/remove.png',
+    './assets/controls/save.png',
+    './assets/controls/clear.png',
     '../js/config.js',
     '../js/storage.js',
     '../js/supabase-api.js',

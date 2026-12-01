@@ -81,7 +81,7 @@
 
 .analytics-kpis {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
 }
 
@@ -95,7 +95,47 @@
 .analytics-kpi strong,
 .analytics-kpi span { display: block; overflow-wrap: anywhere; }
 .analytics-kpi strong { color: var(--cyan); font: 20px Consolas, monospace; }
-.analytics-kpi span { margin-top: 5px; color: var(--muted); font-size: 10px; }
+.analytics-kpi span { color: var(--muted); font-size: 11px; }
+.analytics-kpi small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
+
+.analytics-trend { margin-left: 4px; font: 10px Consolas, monospace; white-space: nowrap; }
+.analytics-trend.up { color: var(--cyan); }
+.analytics-trend.down { color: var(--danger); }
+.analytics-trend.flat { color: var(--muted); }
+
+.analytics-disclosure { min-width: 0; }
+.analytics-disclosure summary {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 40px;
+    padding: 6px 2px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.analytics-disclosure summary > span { min-width: 0; overflow-wrap: anywhere; }
+.analytics-disclosure summary::marker { color: var(--lilac); }
+.analytics-disclosure-body { display: grid; gap: 6px; min-width: 0; }
+.analytics-panel > .analytics-disclosure + .analytics-disclosure { border-top: 1px solid var(--line); }
+.analytics-exercise { padding-left: 10px; border-left: 2px solid var(--line); }
+.analytics-exercise[open] { border-left-color: var(--cyan); }
+.analytics-badge { flex: none; color: var(--muted); font: 10px Consolas, monospace; }
+
+.analytics-muscle-table { display: grid; font-size: 12px; }
+.analytics-muscle-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 72px 88px;
+    gap: 6px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.analytics-muscle-row > span:first-child { overflow-wrap: anywhere; }
+.analytics-muscle-row > span:not(:first-child) { font-family: Consolas, monospace; text-align: right; }
+.analytics-muscle-header { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+.analytics-activity { display: grid; gap: 4px; min-width: 0; }
 
 .analytics-chart {
     position: relative;
@@ -103,65 +143,14 @@
     min-width: 0;
 }
 
+.analytics-chart.compact { height: 200px; }
+.analytics-chart.small { height: 170px; }
+
 .analytics-chart:has(.analytics-error),
 .analytics-chart:has(.analytics-empty):not(:has(canvas)) { height: auto; min-height: 48px; }
 .analytics-chart canvas { max-width: 100%; }
 .analytics-error { color: var(--danger); font-size: 13px; }
 
-.analytics-field {
-    display: grid;
-    flex: 1 1 120px;
-    gap: 4px;
-    min-width: 0;
-    color: var(--muted);
-    font-size: 11px;
-}
-
-.analytics-select,
-.analytics-input {
-    width: 100%;
-    min-width: 0;
-    min-height: 36px;
-    padding: 6px 8px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    color: var(--ink);
-    background: var(--night);
-    font: inherit;
-    font-size: 13px;
-}
-
-.analytics-checkbox {
-    display: flex;
-    gap: 5px;
-    align-items: center;
-    min-height: 36px;
-    color: var(--muted);
-    font-size: 12px;
-}
-
-.analytics-checkbox input { accent-color: var(--cyan); }
-.analytics-records { font-size: 12px; }
-.analytics-records summary { min-height: 36px; padding-block: 8px; color: var(--lilac); cursor: pointer; }
-.analytics-records p { margin: 6px 0; }
-
-.analytics-activity {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 4px;
-}
-
-.analytics-activity-day {
-    display: grid;
-    min-height: 23px;
-    place-items: center;
-    border: 1px solid var(--line);
-    border-radius: 3px;
-    color: var(--muted);
-    font: 10px Consolas, monospace;
-}
-
-.analytics-activity-day.trained { border-color: var(--cyan); background: var(--cyan); color: var(--night); }
 .analytics-rankings { display: grid; gap: 5px; }
 
 .analytics-ranking {
@@ -192,7 +181,8 @@
 .analytics-dialog { width: min(94vw, 650px); }
 
 @media (min-width: 520px) {
-    .analytics-activity { grid-template-columns: repeat(14, minmax(0, 1fr)); }
     .analytics-chart { height: 280px; }
+    .analytics-chart.compact { height: 230px; }
+    .analytics-chart.small { height: 190px; }
     .analytics-kpi { padding: 12px; }
 }

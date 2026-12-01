@@ -1,6 +1,6 @@
 // Compact read-only Journal with whole-day layout reuse.
 
-import { element, button, openDialog } from './ui.js';
+import { element, button, iconButton, openDialog } from './ui.js';
 import { buildDayLayout, getDayOccurrences, getOccurrencePairs } from './history-layout.js';
 
 function dateValue(date) {
@@ -85,8 +85,8 @@ export function createJournalView({
         body.append(errorMessage);
         const actions = element('div', 'journal-actions');
         const actionButtons = [];
-        function addAction(text, callback) {
-            const action = button(text, 'journal-action', async () => {
+        function addAction(text, callback, icon) {
+            const run = async () => {
                 actionButtons.forEach(control => { control.disabled = true; });
                 errorMessage.hidden = true;
                 errorMessage.textContent = '';
@@ -100,13 +100,14 @@ export function createJournalView({
                 } finally {
                     actionButtons.forEach(control => { control.disabled = false; });
                 }
-            });
+            };
+            const action = icon ? iconButton(icon, text, 'journal-action', run) : button(text, 'journal-action', run);
             action.disabled = !layout;
             actionButtons.push(action);
             actions.append(action);
         }
         if (onLoadLayout) addAction('Load', onLoadLayout);
-        if (onSavePlan) addAction('Save', groups => onSavePlan(groups));
+        if (onSavePlan) addAction('Save as plan', groups => onSavePlan(groups), 'save');
         actions.append(button('Cancel', 'journal-action', close));
         body.append(actions);
     }

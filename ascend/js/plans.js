@@ -2,7 +2,7 @@
 
 import { layoutFromTemplate, linkGroups, unlinkGroup } from './planner.js';
 import { createExercisePicker } from './exercise-picker.js';
-import { element, button, openDialog } from './ui.js';
+import { element, button, iconButton, controlArt, openDialog } from './ui.js';
 
 /**
  * Serialize a layout, preserving existing row/item metadata but never copying session data.
@@ -67,7 +67,7 @@ export function confirmRemoval({ title, message, onConfirm, onChanged, notify })
     error.setAttribute('role', 'alert');
     const actions = element('div', 'library-actions');
     const cancel = button('Cancel', 'training-button', close);
-    const remove = button('Delete', 'training-button library-danger', async () => {
+    const remove = iconButton('remove', 'Delete', 'training-icon library-danger', async () => {
         remove.disabled = true;
         cancel.disabled = true;
         error.textContent = '';
@@ -127,7 +127,11 @@ export function createPlansView({ root, storage, getExercises, getTemplates, onC
                 const row = element('div', 'library-plan-row');
                 row.append(element('span', 'library-row-number', `${index + 1}`));
                 const content = element('div', 'library-row-content');
-                if (group.type === 'superset') content.append(element('small', 'library-note', 'Superset'));
+                if (group.type === 'superset') {
+                    const note = element('small', 'library-note planner-kind', 'Superset');
+                    note.prepend(controlArt('superset'));
+                    content.append(note);
+                }
                 group.exerciseIds.forEach((id, itemIndex) => {
                     const exercise = getExercises().find(item => item.id === id);
                     content.append(button(exercise?.name || `Missing exercise (${id})`, 'library-exercise-swap', () => {
@@ -147,23 +151,23 @@ export function createPlansView({ root, storage, getExercises, getTemplates, onC
                     [groups[index], groups[index + direction]] = [groups[index + direction], groups[index]];
                     renderRows();
                 };
-                const up = button('↑', 'training-button', () => move(-1), 'Move row up');
-                const down = button('↓', 'training-button', () => move(1), 'Move row down');
+                const up = iconButton('arrow-up', 'Move row up', 'training-icon', () => move(-1));
+                const down = iconButton('arrow-down', 'Move row down', 'training-icon', () => move(1));
                 up.disabled = index === 0;
                 down.disabled = index === groups.length - 1;
                 actions.append(up, down);
                 if (group.type === 'superset') {
-                    actions.append(button('Unlink', 'training-button', () => {
+                    actions.append(iconButton('link', 'Unlink superset', 'training-icon is-linked', () => {
                         groups = unlinkGroup(groups, index, crypto.randomUUID());
                         renderRows();
                     }));
                 } else if (groups[index + 1]?.type === 'single') {
-                    actions.append(button('Link ↓', 'training-button', () => {
+                    actions.append(iconButton('link', 'Link with next exercise', 'training-icon', () => {
                         groups = linkGroups(groups, index);
                         renderRows();
-                    }, 'Link with next exercise'));
+                    }));
                 }
-                actions.append(button('Remove', 'training-button', () => {
+                actions.append(iconButton('remove', 'Remove row', 'training-icon', () => {
                     groups.splice(index, 1);
                     renderRows();
                 }));
@@ -172,7 +176,7 @@ export function createPlansView({ root, storage, getExercises, getTemplates, onC
                 list.append(row);
             });
         };
-        const add = button('Add exercise', 'training-button', () => {
+        const add = iconButton('add-exercise', 'Add exercise', 'training-icon', () => {
             createExercisePicker({
                 exercises: getExercises(),
                 excludeIds: groups.flatMap(group => group.exerciseIds),
@@ -184,7 +188,7 @@ export function createPlansView({ root, storage, getExercises, getTemplates, onC
             });
         });
         const actions = element('div', 'library-actions');
-        const save = element('button', 'button button-primary', 'Save plan');
+        const save = iconButton('save', 'Save plan', 'training-primary-art', null);
         save.type = 'submit';
         actions.append(button('Cancel', 'training-button', close), save);
         fields.append(label, list, add, error, actions);
@@ -237,7 +241,7 @@ export function createPlansView({ root, storage, getExercises, getTemplates, onC
                     }
                 }),
                 button('Edit', 'training-button', () => openEditor(template)),
-                button('Delete', 'training-button library-danger', () => confirmRemoval({
+                iconButton('remove', `Delete ${template.name}`, 'training-icon library-danger', () => confirmRemoval({
                     title: 'Delete plan?',
                     message: `Delete “${template.name}”? Logged training is not affected.`,
                     onConfirm: () => storage.deleteSessionTemplate(template.id),

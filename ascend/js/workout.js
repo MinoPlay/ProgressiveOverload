@@ -4,7 +4,7 @@ import { calculateVolume, getGoalProgress } from './volume.js';
 import { linkGroups, unlinkGroup, assertLayoutLoadAllowed } from './planner.js';
 import { formatDate } from '../../js/utils.js';
 import { createExercisePicker } from './exercise-picker.js';
-import { element, button } from './ui.js';
+import { element, button, controlArt } from './ui.js';
 import { summarizeWorkouts } from './analytics-model.js';
 import { createChartRenderer } from './analytics.js';
 
@@ -14,8 +14,6 @@ function glyph(direction) {
     svg.setAttribute('aria-hidden', 'true');
     svg.classList.add('system-glyph');
     const paths = {
-        back: ['M18 4 8 14l10 10M23 8l-6 6 6 6M3 8v12'],
-        next: ['M10 4 20 14 10 24M5 8l6 6-6 6M25 8v12'],
         review: ['M7 23V5l7-3 7 3v18M10 23V8l4-2 4 2v15M3 23h22', 'm11 15 3 3 4-5'],
         log: ['M7 23V7l7-4 7 4v16M4 23h20', 'm10 14 3 3 5-6']
     };
@@ -86,6 +84,12 @@ export function createTrainingView({
         return node;
     }
 
+    function artAction(icon, label, handler, className = 'training-icon') {
+        const node = action('', handler, label, `${className} art-button`);
+        node.append(controlArt(icon));
+        return node;
+    }
+
     function showPending() {
         if (!controller.pending) return;
         const panel = element('div', 'training-message', controller.pendingConflict
@@ -113,7 +117,7 @@ export function createTrainingView({
         if (isEditing) heading('SESSION ADJUSTMENT', 'Edit session layout');
         const plannerActions = element('div', 'planner-actions');
 
-        plannerActions.append(action('Add exercise', () => {
+        plannerActions.append(artAction('add-exercise', 'Add exercise', () => {
             createExercisePicker({
                 exercises: getExercises(),
                 excludeIds: groups.flatMap(group => group.exerciseIds),
@@ -133,16 +137,15 @@ export function createTrainingView({
             const row = element('div', 'planner-row');
             const description = element('div', 'planner-row-title');
             const names = group.exerciseIds.map(id => exerciseCatalog.get(id)?.name || 'Unavailable exercise');
-            description.append(
-                element('small', '', group.type === 'superset' ? 'SUPERSET' : 'EXERCISE'),
-                element('strong', '', names.join(' + '))
-            );
+            const kind = element('small', 'planner-kind', group.type === 'superset' ? 'SUPERSET' : 'EXERCISE');
+            if (group.type === 'superset') kind.prepend(controlArt('superset'));
+            description.append(kind, element('strong', '', names.join(' + ')));
             if (group.exerciseIds.some(id => !exerciseCatalog.has(id))) {
                 description.append(element('small', 'training-error', 'Replace or remove the unavailable exercise before starting.'));
             }
             const controls = element('div', 'planner-controls');
             group.exerciseIds.forEach((exerciseId, exerciseIndex) => {
-                controls.append(action('Swap', () => createExercisePicker({
+                controls.append(artAction('swap', `Replace ${names[exerciseIndex]}`, () => createExercisePicker({
                     title: `Replace ${names[exerciseIndex]}`,
                     exercises: getExercises(),
                     excludeIds: groups.flatMap(item => item.exerciseIds),
@@ -153,27 +156,27 @@ export function createTrainingView({
                             groups = nextGroups;
                         render();
                     }
-                }), `Replace ${names[exerciseIndex]}`));
+                })));
             });
-            const up = action('↑', () => {
+            const up = artAction('arrow-up', 'Move group up', () => {
                 [groups[index - 1], groups[index]] = [groups[index], groups[index - 1]];
-            }, 'Move group up', 'training-icon');
+            });
             up.disabled ||= index === 0;
-            const down = action('↓', () => {
+            const down = artAction('arrow-down', 'Move group down', () => {
                 [groups[index], groups[index + 1]] = [groups[index + 1], groups[index]];
-            }, 'Move group down', 'training-icon');
+            });
             down.disabled ||= index === groups.length - 1;
             controls.append(up, down);
             if (group.type === 'superset') {
-                controls.append(action('Unlink', () => {
+                controls.append(artAction('link', 'Unlink superset', () => {
                     groups = unlinkGroup(groups, index, crypto.randomUUID());
-                }));
+                }, 'training-icon is-linked'));
             } else if (groups[index + 1]?.type === 'single') {
-                controls.append(action('Link', () => {
+                controls.append(artAction('link', 'Link with next exercise', () => {
                     groups = linkGroups(groups, index);
-                }, 'Link with next exercise'));
+                }));
             }
-            controls.append(action('×', () => groups.splice(index, 1), 'Remove group', 'training-icon'));
+            controls.append(artAction('remove', 'Remove group', () => groups.splice(index, 1)));
             row.append(description, controls);
             list.append(row);
         });
@@ -181,8 +184,8 @@ export function createTrainingView({
         root.append(list);
         if (groups.length) {
             const secondary = element('div', 'planner-secondary');
-            secondary.append(action('Save as plan', () => onSavePlan(structuredClone(groups))));
-            if (!isEditing) secondary.append(action('Clear', () => {
+            secondary.append(artAction('save', 'Save as plan', () => onSavePlan(structuredClone(groups))));
+            if (!isEditing) secondary.append(artAction('clear', 'Clear', () => {
                 assertLayoutLoadAllowed(controller);
                 if (window.confirm('Clear the exercises in your unstarted plan?')) groups = [];
             }));
@@ -196,12 +199,12 @@ export function createTrainingView({
             root.append(review);
         }
         if (isEditing) {
-            root.append(action('Save session layout', async () => {
+            root.append(artAction('save', 'Save session layout', async () => {
                 layoutEditSubmitted = true;
                 await controller.editLayout(groups);
                 editingSession = false;
                 layoutEditSubmitted = false;
-            }, null, 'button button-primary'));
+            }, 'training-primary-art'));
             root.append(action('Cancel', () => {
                 editingSession = false;
                 layoutEditSubmitted = false;
@@ -210,12 +213,12 @@ export function createTrainingView({
             return;
         }
 
-        const start = action('Start session', async () => {
+        const start = artAction('start-session', 'Start session', async () => {
             groups.flatMap(group => group.exerciseIds).forEach(exerciseById);
             await controller.start(formatDate(new Date()), groups);
             groups = [];
             groupIndex = 0;
-        }, null, 'button button-primary');
+        }, 'training-primary-art');
         start.disabled ||= groups.length === 0 || !isReadyToStart();
         plannerActions.append(start);
     }
@@ -451,16 +454,15 @@ export function createTrainingView({
         group.exerciseIds.forEach((exerciseId, index) => panels.append(renderPanel(exerciseId, group, index)));
         root.append(panels);
         const navigation = element('div', 'session-navigation');
-        const previous = action('', () => { groupIndex--; }, 'Previous exercise', 'session-arrow');
-        previous.append(glyph('back'));
+        const previous = artAction('arrow-left', 'Previous exercise', () => { groupIndex--; }, 'session-arrow');
         previous.disabled ||= groupIndex === 0;
         navigation.append(previous);
         navigation.append(element('span', 'session-position', `${groupIndex + 1} / ${session.layout.length}`));
         const isLast = groupIndex === session.layout.length - 1;
         const next = isLast
             ? action('', () => controller.review(), 'Review session', 'session-next')
-            : action('', () => { groupIndex++; }, 'Next exercise', 'session-arrow');
-        next.append(glyph(isLast ? 'review' : 'next'));
+            : artAction('arrow-right', 'Next exercise', () => { groupIndex++; }, 'session-arrow');
+        if (isLast) next.append(glyph('review'));
         navigation.append(next);
         root.append(navigation);
     }
@@ -481,7 +483,7 @@ export function createTrainingView({
             groups = structuredClone(session.layout);
             editingSession = true;
         }, null, 'training-secondary'));
-        root.append(action('Save as plan', () => onSavePlan(structuredClone(session.layout))));
+        root.append(artAction('save', 'Save as plan', () => onSavePlan(structuredClone(session.layout))));
         root.append(action('Finish session', () => controller.finish(), null, 'button button-primary'));
         root.append(action('Return to training', () => controller.returnToTraining(), null, 'training-secondary'));
     }

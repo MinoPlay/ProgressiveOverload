@@ -63,7 +63,8 @@ async function fixture(t) {
         notify: () => {}
     });
     view.render();
-    const controls = label => find(root, node => node.tagName === 'button' && node.ownText === label);
+    const controls = label => find(root, node => node.tagName === 'button' &&
+        (node.ownText === label || node.attributes['aria-label'] === label));
     return { root, view, controller, journal, options, controls };
 }
 

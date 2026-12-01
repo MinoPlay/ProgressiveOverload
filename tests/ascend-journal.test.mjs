@@ -283,7 +283,7 @@ test('Save directly opens the existing plan flow without copying saved values', 
     const { body, root, view } = journalFixture(t, { onSavePlan: groups => { saved = groups; } });
     view.render();
     await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
-    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Save')[0].click();
+    await findNodes(body, node => node.tagName === 'button' && node.attributes['aria-label'] === 'Save as plan')[0].click();
     assert.deepEqual(saved.map(group => group.exerciseIds), [['press']]);
     assert.deepEqual(Object.keys(saved[0]).sort(), ['exerciseIds', 'id', 'type']);
 });

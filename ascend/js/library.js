@@ -6,7 +6,7 @@ import { validateExerciseName, validateEquipmentType } from '../../js/utils.js';
 import { filterExercises, createFilters } from './exercise-picker.js';
 import { createExerciseChip } from './exercise-icons.js';
 import { createPlansView, confirmRemoval } from './plans.js';
-import { element, button, openDialog } from './ui.js';
+import { element, button, iconButton, openDialog } from './ui.js';
 
 /**
  * Explain unfinished-session protections; an omitted metric means deletion.
@@ -51,7 +51,7 @@ export function createLibraryView({ root, storage, getExercises, getTemplates, g
     tabs.setAttribute('aria-label', 'Library category');
     const exercisesPanel = element('div', 'library-panel');
     const plansPanel = element('div', 'library-panel');
-    const add = button('Add exercise', 'training-button', () => openEditor());
+    const add = iconButton('add-exercise', 'Add exercise', 'training-icon', () => openEditor());
     const filterRoot = element('div', 'library-filters');
     const results = element('div', 'library-results');
     const count = element('p', 'library-note');
@@ -117,7 +117,7 @@ export function createLibraryView({ root, storage, getExercises, getTemplates, g
         const error = element('p', 'training-error');
         error.setAttribute('role', 'alert');
         const actions = element('div', 'library-actions');
-        const save = element('button', 'button button-primary', 'Save exercise');
+        const save = iconButton('save', 'Save exercise', 'training-primary-art', null);
         save.type = 'submit';
         actions.append(button('Cancel', 'training-button', close), save);
         fields.append(error, actions);
@@ -164,7 +164,7 @@ export function createLibraryView({ root, storage, getExercises, getTemplates, g
             const actions = element('div', 'library-actions');
             actions.append(
                 button('Edit', 'training-button', () => openEditor(exercise)),
-                button('Delete', 'training-button library-danger', () => {
+                iconButton('remove', `Delete ${exercise.name}`, 'training-icon library-danger', () => {
                     const reason = exerciseRestriction(exercise, getSession());
                     if (reason) {
                         notify(reason, true);

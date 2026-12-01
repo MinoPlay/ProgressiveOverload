@@ -1,11 +1,6 @@
 // Pure analytics calculations; rankings retain the original distinct-day semantics.
 
-import {
-    aggregateByWeek,
-    calculateProgressPercentage,
-    estimate1RM,
-    findPersonalRecords
-} from '../../js/chart-helpers.js';
+import { aggregateByWeek, calculateProgressPercentage } from '../../js/chart-helpers.js';
 
 function dateKey(date) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -141,18 +136,16 @@ export function getVolumeSeries(exercises, workouts, row) {
 }
 
 /**
- * Summarize training days, muscle exercise-days, activity and distinct volume units.
+ * Summarize training days and muscle exercise-days within a date range.
  * @param {Array<object>} exercises
  * @param {Array<object>} workouts
  * @param {{start?: string, end?: string}} range
- * @returns {object}
+ * @returns {{days: number, unknownSets: number, muscles: Array<object>, weeks: Array<object>}}
  */
 export function summarizeWorkouts(exercises, workouts, range = {}) {
     const byId = new Map(exercises.map(exercise => [exercise.id, exercise]));
     const selected = workouts.filter(workout => inRange(workout, range));
     const muscles = new Map();
-    let weightedVolume = 0;
-    let unweightedReps = 0;
     let unknownSets = 0;
     const enriched = selected.map(workout => {
         const exercise = byId.get(workout.exerciseId);
@@ -164,72 +157,106 @@ export function summarizeWorkouts(exercises, workouts, range = {}) {
         if (!muscles.has(name)) muscles.set(name, { days: new Set(), occurrences: new Set() });
         muscles.get(name).days.add(workout.date);
         muscles.get(name).occurrences.add(`${workout.date}|${workout.exerciseId}`);
-        if (exercise.requiresWeight) weightedVolume += workout.reps * (workout.weight || 0);
-        else unweightedReps += workout.reps;
         return { ...workout, muscle: name, exerciseName: exercise.name, weight: exercise.requiresWeight ? workout.weight : 0 };
     });
     return {
         days: new Set(selected.map(workout => workout.date)).size,
-        sets: selected.length,
-        exercises: new Set(selected.filter(workout => byId.has(workout.exerciseId)).map(workout => workout.exerciseId)).size,
-        reps: selected.reduce((sum, workout) => sum + workout.reps, 0),
-        weightedVolume,
-        unweightedReps,
         unknownSets,
         muscles: [...muscles].sort(([a], [b]) => a.localeCompare(b)).map(([name, values]) => ({
             name, sessions: values.days.size, exercises: values.occurrences.size
         })),
-        weeks: aggregateByWeek(enriched),
-        activity: [...new Set(selected.map(workout => workout.date))].sort().map(date => ({
-            date, sets: selected.filter(workout => workout.date === date).length
-        }))
+        weeks: aggregateByWeek(enriched)
     };
 }
 
 /**
- * Build daily exercise/muscle progress, normalizing each exercise before averaging.
- * Relative values use the shared first-three-training-days baseline helper.
+ * Compare a navigated calendar week/month with the immediately preceding one.
+ * Muscles are sorted by sessions, matching the main app's sessions-per-muscle card.
  * @param {Array<object>} exercises
  * @param {Array<object>} workouts
- * @param {{exerciseId?: string, muscle?: string, metric?: string, start?: string, end?: string}} options
- * @returns {{labels: string[], datasets: Array<object>, records: Array<object>, estimated1RM: number}}
+ * @param {'weekly'|'monthly'} period
+ * @param {number} offset Nonpositive calendar offset.
+ * @param {Date} now
+ * @returns {{range: object, days: number, previousDays: number, totalSessions: number, muscles: Array<object>}}
  */
-export function getProgressSeries(exercises, workouts, options = {}) {
-    const { exerciseId = '', muscle = '', metric = 'relative' } = options;
-    const chosen = exercises.filter(exercise => exerciseId ? exercise.id === exerciseId : !muscle || (exercise.muscle || 'other') === muscle);
-    const ids = new Set(chosen.map(exercise => exercise.id));
-    const selected = workouts.filter(workout => ids.has(workout.exerciseId) && inRange(workout, options));
-    const labels = [...new Set(selected.map(workout => workout.date))].sort();
-    let datasets = [];
-    if (labels.length && metric === 'relative') {
-        const byDate = new Map();
-        chosen.forEach(exercise => {
-            const series = getVolumeSeries([exercise], selected, { id: exercise.id });
-            const values = calculateProgressPercentage(series.datasets[0]?.values || []);
-            series.labels.forEach((date, index) => {
-                if (!byDate.has(date)) byDate.set(date, []);
-                byDate.get(date).push(values[index]);
-            });
-        });
-        datasets = [{ label: 'Progress (% of baseline)', values: labels.map(date => {
-            const values = byDate.get(date);
-            return values.reduce((sum, value) => sum + value, 0) / values.length;
-        }) }];
-    } else if (labels.length && metric === 'weight') {
-        datasets = volumeDatasets(chosen, selected, labels);
-    } else if (labels.length) {
-        datasets = [{ label: 'Reps', values: labels.map(date => selected.filter(workout => workout.date === date)
-            .reduce((sum, workout) => sum + workout.reps, 0)) }];
-    }
-    const exercise = chosen.find(item => item.id === exerciseId);
+export function comparePeriod(exercises, workouts, period, offset = 0, now = new Date()) {
+    const range = getPeriodRange(period, offset, now);
+    const current = summarizeWorkouts(exercises, workouts, range);
+    const previous = summarizeWorkouts(exercises, workouts, getPeriodRange(period, Math.min(0, offset) - 1, now));
+    const before = new Map(previous.muscles.map(muscle => [muscle.name, muscle]));
     return {
-        labels,
-        datasets,
-        records: exercise ? findPersonalRecords(selected.map(workout => ({
-            ...workout, weight: exercise.requiresWeight ? workout.weight : 0
-        }))) : [],
-        estimated1RM: exercise?.requiresWeight
-            ? Math.max(0, ...selected.filter(workout => workout.reps <= 10).map(workout => estimate1RM(workout.weight, workout.reps)))
-            : 0
+        range,
+        days: current.days,
+        previousDays: previous.days,
+        totalSessions: current.muscles.reduce((sum, muscle) => sum + muscle.sessions, 0),
+        muscles: current.muscles
+            .map(muscle => ({
+                ...muscle,
+                previousSessions: before.get(muscle.name)?.sessions || 0,
+                previousExercises: before.get(muscle.name)?.exercises || 0
+            }))
+            .sort((a, b) => b.sessions - a.sessions || a.name.localeCompare(b.name))
     };
+}
+
+/**
+ * Get the latest aggregated training weeks with per-muscle exercise/day counts.
+ * @param {Array<object>} exercises
+ * @param {Array<object>} workouts
+ * @param {number} limit
+ * @returns {Array<object>}
+ */
+export function getTrainingWeeks(exercises, workouts, limit = 12) {
+    return summarizeWorkouts(exercises, workouts).weeks.slice(-limit);
+}
+
+/**
+ * Group exercises with history by muscle, ordering exercises by distinct training days.
+ * @param {Array<object>} exercises
+ * @param {Array<object>} workouts
+ * @returns {Array<{muscle: string, exercises: Array<{exercise: object, sessions: number}>}>}
+ */
+export function groupProgressExercises(exercises, workouts) {
+    const days = new Map();
+    workouts.forEach(workout => {
+        if (!days.has(workout.exerciseId)) days.set(workout.exerciseId, new Set());
+        days.get(workout.exerciseId).add(workout.date);
+    });
+    const groups = new Map();
+    exercises.filter(exercise => days.has(exercise.id)).forEach(exercise => {
+        const muscle = exercise.muscle || 'other';
+        if (!groups.has(muscle)) groups.set(muscle, []);
+        groups.get(muscle).push({ exercise, sessions: days.get(exercise.id).size });
+    });
+    return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([muscle, items]) => ({
+        muscle,
+        exercises: items.sort((a, b) => b.sessions - a.sessions || a.exercise.name.localeCompare(b.exercise.name))
+    }));
+}
+
+/**
+ * Build one exercise's all-history daily progress.
+ * Relative uses daily volume (reps for unweighted) against the first-three-training-day baseline;
+ * weight is the heaviest set per day; reps are daily totals. Unweighted exercises have no weight metric.
+ * @param {object} exercise
+ * @param {Array<object>} workouts
+ * @param {'relative'|'weight'|'reps'} metric
+ * @returns {{metric: string, labels: string[], values: number[]}}
+ */
+export function getExerciseProgress(exercise, workouts, metric = 'relative') {
+    if (metric === 'weight' && !exercise.requiresWeight) metric = 'reps';
+    const days = new Map();
+    workouts.filter(workout => workout.exerciseId === exercise.id).forEach(workout => {
+        if (!days.has(workout.date)) days.set(workout.date, []);
+        days.get(workout.date).push(workout);
+    });
+    const labels = [...days.keys()].sort();
+    const daily = labels.map(date => days.get(date));
+    const values = metric === 'weight'
+        ? daily.map(sets => Math.max(...sets.map(set => set.weight || 0)))
+        : metric === 'reps'
+            ? daily.map(sets => sets.reduce((sum, set) => sum + set.reps, 0))
+            : calculateProgressPercentage(daily.map(sets => sets.reduce((sum, set) =>
+                sum + (exercise.requiresWeight ? set.reps * (set.weight || 0) : set.reps), 0)));
+    return { metric, labels, values };
 }

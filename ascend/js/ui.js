@@ -20,6 +20,33 @@ export function button(text, className, handler, label) {
     return node;
 }
 
+/**
+ * Create a decorative image from Ascend's illustrated control set.
+ * @param {string} icon Asset name in assets/controls, e.g. 'arrow-up'.
+ * @returns {HTMLImageElement}
+ */
+export function controlArt(icon) {
+    const image = element('img', 'control-art');
+    image.src = new URL(`../assets/controls/${icon}.png`, import.meta.url).href;
+    image.alt = '';
+    image.setAttribute('aria-hidden', 'true');
+    return image;
+}
+
+/**
+ * Create an artwork-only action button; the label stays available to assistive tech and tooltips.
+ * @param {string} icon
+ * @param {string} label
+ * @param {string} className
+ * @param {Function} handler
+ * @returns {HTMLButtonElement}
+ */
+export function iconButton(icon, label, className, handler) {
+    const node = button('', `${className} art-button`, handler, label);
+    node.append(controlArt(icon));
+    return node;
+}
+
 /** Open a native modal, restoring focus and removing its DOM on close. */
 export function openDialog(title) {
     const dialog = element('dialog', 'ascend-dialog');

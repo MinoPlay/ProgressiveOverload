@@ -290,9 +290,11 @@ h2 {
     cursor: pointer;
 }
 
-.nav-item span { font-size: 30px; line-height: 1; }
+.nav-art { width: auto; height: 58px; max-width: 100%; border-radius: 9px; object-fit: contain; opacity: .62; filter: saturate(.6); }
+.nav-item:hover .nav-art { opacity: .85; }
 .nav-item.is-active { color: var(--cyan); }
-.nav-item.is-active span { text-shadow: 0 0 12px rgb(121 225 243 / 50%); }
+.nav-item.is-active .nav-art { opacity: 1; filter: none; outline: 2px solid var(--cyan); outline-offset: 2px; }
+.nav-item:focus-visible { outline: 2px solid var(--lilac); outline-offset: 2px; }
 
 .record-list, .exercise-list, .plan-list { display: grid; gap: 8px; }
 .record-day {
@@ -419,9 +421,7 @@ h2 {
 .session-step[aria-current="step"] { border-color: var(--lilac); background: rgb(182 160 255 / 10%); color: var(--ink); }
 .session-step strong { font-size: 10px; font-weight: 500; overflow-wrap: anywhere; }
 .session-step small { margin-top: 2px; font: 8px Consolas, monospace; }
-.planner-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
-.planner-actions > button { min-width: 0; margin-top: 0; padding-inline: 8px; justify-content: center; }
-.planner-actions > button:only-child { grid-column: 1 / -1; }
+.planner-actions { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .planner-secondary { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .training-select {
     display: block;
@@ -446,6 +446,8 @@ h2 {
 }
 .planner-row-title { display: grid; gap: 4px; min-width: 0; }
 .planner-row-title small { color: var(--cyan); font: 9px Consolas, monospace; }
+.planner-kind { display: flex; align-items: center; gap: 5px; }
+.planner-kind .control-art { width: 20px; height: 20px; border-radius: 4px; }
 .planner-row-title strong { overflow-wrap: anywhere; font-size: 13px; }
 .planner-controls { display: flex; flex-wrap: wrap; gap: 4px; }
 .training-button, .training-icon, .training-secondary, .session-arrow, .session-next {
@@ -567,11 +569,14 @@ h2 {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
+    max-width: calc(var(--per-row) * 44px + (var(--per-row) - 1) * 6px);
+    margin-inline: auto;
     gap: 6px;
 }
 .exercise-categories > .filter-chip {
     flex: 0 0 calc((100% - (var(--per-row) - 1) * 6px) / var(--per-row));
     min-width: 0;
+    overflow-wrap: anywhere;
 }
 .exercise-chip {
     padding: 2px;
@@ -632,6 +637,45 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .review-list { display: grid; gap: 8px; }
 .review-row { margin: 0; padding: 12px; border: 1px solid var(--line); background: var(--panel); font-size: 12px; }
 .training-secondary { width: 100%; margin-top: 8px; }
+
+button.art-button {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    place-items: center;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    clip-path: none;
+    cursor: pointer;
+}
+button.art-button.training-primary-art,
+button.art-button.session-arrow { width: 56px; height: 56px; }
+.control-art { display: block; width: 100%; height: 100%; border-radius: 8px; object-fit: cover; }
+button.art-button:not(:disabled):hover { border-color: var(--lilac); }
+button.art-button.library-danger:not(:disabled):hover { border-color: var(--danger); }
+button.art-button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+button.art-button:disabled { opacity: .38; filter: grayscale(1); cursor: not-allowed; }
+button.art-button.is-linked { border-color: var(--cyan); }
+button.art-button.is-linked::after {
+    content: '−';
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    display: grid;
+    width: 16px;
+    height: 16px;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--cyan);
+    color: var(--night);
+    font: 700 13px/1 Consolas, monospace;
+}
 
 .auth-view {
     display: grid;

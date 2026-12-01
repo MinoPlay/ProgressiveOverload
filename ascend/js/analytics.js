@@ -1,11 +1,11 @@
 // Read-only Statistics and Rankings views over the parent's cached history.
 
-import { element, button, openDialog } from './ui.js';
+import { element, button, iconButton, openDialog } from './ui.js';
 import { MUSCLE_OPTIONS } from '../../js/exercise-options.js';
-import { calculateLinearRegression, calculatePercentChange } from '../../js/chart-helpers.js';
+import { getWeekNumber } from '../../js/utils.js';
 import {
-    getPeriodRange, getRankingStart, rankExercises, rankSupersets,
-    summarizeWorkouts, getProgressSeries, getVolumeSeries
+    getRankingStart, rankExercises, rankSupersets, getVolumeSeries,
+    comparePeriod, getTrainingWeeks, groupProgressExercises, getExerciseProgress
 } from './analytics-model.js';
 
 const CHART_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
@@ -43,23 +43,6 @@ function formatNumber(value) {
     return new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value);
 }
 
-function choose(parent, label, values, current, onChange) {
-    const wrapper = element('label', 'analytics-field');
-    wrapper.append(element('span', '', label));
-    const select = element('select', 'analytics-select');
-    select.setAttribute('aria-label', label);
-    values.forEach(([value, name]) => {
-        const option = element('option', '', name);
-        option.value = value;
-        select.append(option);
-    });
-    select.value = current;
-    select.addEventListener('change', () => onChange(select.value));
-    wrapper.append(select);
-    parent.append(wrapper);
-    return select;
-}
-
 function chips(parent, values, selected, onChange, disabled = false) {
     const row = element('div', 'analytics-chips');
     row.setAttribute('aria-disabled', String(disabled));
@@ -80,6 +63,32 @@ function panel(parent, title) {
     return section;
 }
 
+function capitalize(value) {
+    return value.charAt(0).toUpperCase() + value.slice(1).replace('-', ' ');
+}
+
+function trend(current, previous) {
+    const delta = current - previous;
+    const node = element('span', `analytics-trend ${delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat'}`,
+        `${delta > 0 ? '▲' : delta < 0 ? '▼' : '▶'} ${delta > 0 ? '+' : ''}${delta}`);
+    node.title = `vs previous period (${previous})`;
+    return node;
+}
+
+function weekLabel(weekStart) {
+    return `W${String(getWeekNumber(new Date(`${weekStart}T12:00:00`))).padStart(2, '0')}`;
+}
+
+function periodLabel(period, offset, range) {
+    if (period === 'monthly') return offset === 0 ? 'Current Month'
+        : new Date(`${range.start}T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    if (offset === 0) return 'Current Week';
+    const start = new Date(`${range.start}T12:00:00`);
+    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+    const format = date => date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return `${format(start)} – ${format(end)}, ${end.getFullYear()}`;
+}
+
 function trophy() {
     const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     icon.setAttribute('viewBox', '0 0 24 24');
@@ -92,10 +101,10 @@ function trophy() {
 
 /**
  * Create themed charts shared by Train and Statistics, cancelling stale renders.
- * @param {{root: HTMLElement, getPoints?: Function}} options
+ * @param {{root: HTMLElement}} options
  * @returns {{draw: Function, destroyWithin: Function, dispose: Function}}
  */
-export function createChartRenderer({ root, getPoints = () => true }) {
+export function createChartRenderer({ root }) {
     const charts = new Map();
     let generation = 0;
 
@@ -124,7 +133,7 @@ export function createChartRenderer({ root, getPoints = () => true }) {
         };
     }
 
-    async function draw(host, type, labels, datasets, { radar = false, trend = false } = {}) {
+    async function draw(host, type, labels, datasets, { radar = false, max } = {}) {
         if (!labels.length || !datasets.length) {
             host.append(element('p', 'analytics-empty', 'No training data for this selection.'));
             return;
@@ -147,23 +156,11 @@ export function createChartRenderer({ root, getPoints = () => true }) {
                 borderColor: palette.series[index % palette.series.length],
                 backgroundColor: type === 'bar' ? palette.series[index % palette.series.length] : 'transparent',
                 borderWidth: 2,
-                pointRadius: getPoints() ? 3 : 0,
+                pointRadius: type === 'line' ? 3 : 0,
                 pointHitRadius: 12,
                 tension: 0.2,
                 ...(mixed ? { yAxisID: index === 0 ? 'y' : 'y1' } : {})
             }));
-            if (trend && labels.length > 1 && datasets.length === 1) {
-                const fit = calculateLinearRegression(datasets[0].values.map((y, x) => ({ x, y })));
-                chartDatasets.push({
-                    label: 'Trend',
-                    type: 'line',
-                    data: labels.map((_, index) => fit.predict(index)),
-                    borderColor: palette.muted,
-                    borderDash: [4, 4],
-                    borderWidth: 1,
-                    pointRadius: 0
-                });
-            }
             const axis = {
                 beginAtZero: true,
                 ticks: { color: palette.muted },
@@ -177,7 +174,7 @@ export function createChartRenderer({ root, getPoints = () => true }) {
                     maintainAspectRatio: false,
                     color: palette.ink,
                     plugins: {
-                        legend: { display: datasets.length > 1 || trend, labels: { color: palette.ink, boxWidth: 10 } },
+                        legend: { display: datasets.length > 1, labels: { color: palette.ink, boxWidth: 10 } },
                         tooltip: {
                             callbacks: {
                                 label: context => `${context.dataset.label}: ${formatNumber(context.parsed.y ?? context.parsed.r)}`
@@ -193,7 +190,7 @@ export function createChartRenderer({ root, getPoints = () => true }) {
                         }
                     } : {
                         x: { ticks: { color: palette.muted, maxTicksLimit: 7 }, grid: { display: false } },
-                        y: { ...axis, title: { display: true, text: datasets[0].label, color: palette.muted } },
+                        y: { ...axis, max, title: { display: true, text: datasets[0].label, color: palette.muted } },
                         ...(mixed ? {
                             y1: {
                                 ...axis, position: 'right', grid: { display: false },
@@ -214,7 +211,7 @@ export function createChartRenderer({ root, getPoints = () => true }) {
             host.append(status, button('Retry chart', 'analytics-chip', () => {
                 destroyWithin(host);
                 host.replaceChildren();
-                void draw(host, type, labels, datasets, { radar, trend });
+                void draw(host, type, labels, datasets, { radar, max });
             }));
         }
     }
@@ -241,17 +238,13 @@ export function createAnalyticsView({ root, getExercises, getWorkouts, notify, p
         offsets: { weekly: 0, monthly: 0 },
         metric: valid(saved.metric, ['relative', 'weight', 'reps'], 'relative'),
         chartType: valid(saved.chartType, ['line', 'bar'], 'line'),
-        points: saved.points !== false,
-        trend: saved.trend === true,
-        scope: valid(saved.scope, ['exercise', 'muscle'], 'exercise'),
-        exerciseId: typeof saved.exerciseId === 'string' ? saved.exerciseId : '',
-        progressMuscle: typeof saved.progressMuscle === 'string' ? saved.progressMuscle : '',
+        activityChartType: valid(saved.activityChartType, ['line', 'bar'], 'bar'),
+        open: saved.open && typeof saved.open === 'object' ? saved.open : {},
         rankingMode: valid(saved.rankingMode, ['exercises', 'supersets'], 'exercises'),
         rankingPeriod: valid(saved.rankingPeriod, PERIODS.map(([value]) => value), 'all'),
-        rankingMuscle: typeof saved.rankingMuscle === 'string' ? saved.rankingMuscle : '',
-        search: ''
+        rankingMuscle: typeof saved.rankingMuscle === 'string' ? saved.rankingMuscle : ''
     };
-    const renderer = createChartRenderer({ root, getPoints: () => state.points });
+    const renderer = createChartRenderer({ root });
     const { draw, destroyWithin } = renderer;
     const dialogs = new Set();
     let mode = 'statistics';
@@ -268,12 +261,6 @@ export function createAnalyticsView({ root, getExercises, getWorkouts, notify, p
         renderer.dispose();
         dialogs.forEach(sheet => sheet.close());
         dialogs.clear();
-    }
-
-    function chartHost(parent) {
-        const host = element('div', 'analytics-chart');
-        parent.append(host);
-        return host;
     }
 
     function showVolume(row, exercises, workouts) {
@@ -332,165 +319,225 @@ export function createAnalyticsView({ root, getExercises, getWorkouts, notify, p
         });
     }
 
-    function renderActivity(parent, summary, range) {
-        const section = panel(parent, 'Training activity');
-        const end = new Date(`${range.end}T12:00:00`);
-        const start = range.start ? new Date(`${range.start}T12:00:00`) : new Date(end.getFullYear(), end.getMonth(), end.getDate() - 83);
-        if (!range.start) section.append(element('p', 'analytics-note', 'Last 12 weeks · each square is one day'));
-        const days = new Map(summary.activity.map(day => [day.date, day.sets]));
-        const grid = element('div', 'analytics-activity');
-        for (const date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
-            const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-            const count = days.get(key) || 0;
-            const cell = element('span', `analytics-activity-day${count ? ' trained' : ''}`, String(date.getDate()));
-            cell.title = `${key}: ${count} sets`;
-            cell.setAttribute('aria-label', cell.title);
-            grid.append(cell);
-        }
-        section.append(grid);
+    function chartHost(parent, size = '') {
+        const host = element('div', `analytics-chart${size ? ` ${size}` : ''}`);
+        parent.append(host);
+        return host;
     }
 
-    function renderProgress(exercises, workouts, range) {
-        const section = panel(root, 'Progress');
-        const controls = element('div', 'analytics-controls');
-        section.append(controls);
-        const results = element('div');
-        const muscles = [...new Set(exercises.map(exercise => exercise.muscle || 'other'))].sort();
-        if (!exercises.some(exercise => exercise.id === state.exerciseId)) state.exerciseId = exercises[0]?.id || '';
-        if (state.progressMuscle && !muscles.includes(state.progressMuscle)) state.progressMuscle = '';
-        const update = () => {
+    /**
+     * A native disclosure whose open state persists and whose content is built only while open.
+     * onToggle runs only for user changes, not the toggle event queued by the initial open state.
+     */
+    function disclosure(parent, key, fallback, summary, build, { className = 'analytics-disclosure', onToggle } = {}) {
+        const details = element('details', className);
+        details.dataset.key = key;
+        const head = element('summary');
+        head.append(...summary);
+        const body = element('div', 'analytics-disclosure-body');
+        details.append(head, body);
+        let built = false;
+        const sync = () => {
+            if (details.open === built) return false;
+            built = details.open;
+            destroyWithin(body);
+            body.replaceChildren();
+            if (built) build(body);
+            return true;
+        };
+        details.open = state.open[key] ?? fallback;
+        details.addEventListener('toggle', () => {
+            if (!sync()) return;
+            state.open[key] = details.open;
             save();
-            destroyWithin(results);
-            results.replaceChildren();
-            const series = getProgressSeries(exercises, workouts, {
-                ...(state.scope === 'exercise' ? { exerciseId: state.exerciseId } : { muscle: state.progressMuscle }),
-                metric: state.metric,
-                ...range
-            });
-            results.append(element('p', 'analytics-note', state.metric === 'relative'
-                ? '100% = average of the first three training days in this period. Muscle progress averages normalized exercises.'
-                : state.metric === 'weight'
-                    ? 'Weighted volume is kg-reps. Unweighted reps use a separate axis.'
-                    : 'Total repetitions per training day.'));
-            void draw(chartHost(results), state.chartType, series.labels, series.datasets, { trend: state.trend });
-            if (series.labels.length > 1 && series.datasets.length === 1) {
-                const values = series.datasets[0].values;
-                results.append(element('p', 'analytics-note', `${calculatePercentChange(values[0], values.at(-1)).formatted} · first to latest day`));
-            }
-            if (state.scope === 'exercise' && series.records.length) {
-                const records = element('details', 'analytics-records');
-                records.append(element('summary', '', `Personal records · ${series.records.length} record sets`));
-                if (series.estimated1RM) records.append(element('p', 'analytics-note',
-                    `Estimated 1RM: ${formatNumber(series.estimated1RM)} kg · Brzycki, sets of 10 reps or fewer`));
-                series.records.slice().reverse().forEach(record => {
-                    const exercise = exercises.find(item => item.id === state.exerciseId);
-                    records.append(element('p', '', `${record.date} · ${record.reps} reps${exercise?.requiresWeight ? ` × ${formatNumber(record.weight)} kg` : ''} · ${record.type.replaceAll('+', ', ')}`));
-                });
-                results.append(records);
-            }
-        };
-        choose(controls, 'Show', [['exercise', 'Exercise'], ['muscle', 'Muscle']], state.scope, value => {
-            state.scope = value;
-            exerciseField.hidden = value !== 'exercise';
-            muscleField.hidden = value !== 'muscle';
-            update();
+            onToggle?.();
         });
-        const exerciseControl = choose(controls, 'Exercise', exercises.slice().sort((a, b) => a.name.localeCompare(b.name))
-            .map(exercise => [exercise.id, exercise.name]), state.exerciseId, value => {
-            state.exerciseId = value;
-            update();
-        });
-        const exerciseField = exerciseControl.parentElement;
-        const muscleControl = choose(controls, 'Muscle', [['', 'All muscles'], ...muscles.map(muscle => [muscle, muscle])],
-            state.progressMuscle, value => {
-                state.progressMuscle = value;
-                update();
-            });
-        const muscleField = muscleControl.parentElement;
-        exerciseField.hidden = state.scope !== 'exercise';
-        muscleField.hidden = state.scope !== 'muscle';
-        const searchField = element('label', 'analytics-field');
-        searchField.append(element('span', '', 'Find exercise'));
-        const search = element('input', 'analytics-input');
-        search.type = 'search';
-        search.value = state.search;
-        search.placeholder = 'Exercise name';
-        searchField.append(search);
-        controls.append(searchField);
-        const filterOptions = () => {
-            const query = state.search.trim().toLocaleLowerCase();
-            [...exerciseControl.options].forEach(option => {
-                option.hidden = !option.textContent.toLocaleLowerCase().includes(query);
-            });
-        };
-        search.addEventListener('input', () => {
-            state.search = search.value;
-            filterOptions();
-        });
-        filterOptions();
-        choose(controls, 'Metric', [['relative', 'Relative %'], ['weight', 'Weight / volume'], ['reps', 'Reps']],
-            state.metric, value => { state.metric = value; update(); });
-        choose(controls, 'Chart', [['line', 'Line'], ['bar', 'Bar']], state.chartType,
-            value => { state.chartType = value; update(); });
-        for (const [key, label] of [['points', 'Show points'], ['trend', 'Show trend']]) {
-            const field = element('label', 'analytics-checkbox');
-            const checkbox = element('input');
-            checkbox.type = 'checkbox';
-            checkbox.checked = state[key];
-            checkbox.addEventListener('change', () => { state[key] = checkbox.checked; update(); });
-            field.append(checkbox, element('span', '', label));
-            controls.append(field);
+        parent.append(details);
+        sync();
+    }
+
+    function renderKpis(exercises, workouts) {
+        const kpis = element('div', 'analytics-kpis');
+        for (const [period, name, unit] of [['monthly', 'Monthly', 'month'], ['weekly', 'Weekly', 'week']]) {
+            const result = comparePeriod(exercises, workouts, period, state.offsets[period]);
+            const kpi = element('div', 'analytics-kpi');
+            const comparison = element('small', '');
+            comparison.append(trend(result.days, result.previousDays), ` vs prev ${unit} (${result.previousDays})`);
+            kpi.append(element('span', '', name), element('strong', '', String(result.days)), comparison);
+            kpi.title = `Unique training days · ${periodLabel(period, state.offsets[period], result.range)}`;
+            kpis.append(kpi);
         }
-        section.append(results);
-        update();
+        root.append(kpis);
+    }
+
+    function renderMuscleSessions(parent, result, period) {
+        disclosure(parent, `sessions:${period}`, false, [
+            element('span', '', 'Sessions per muscle'),
+            element('small', 'analytics-badge', period === 'weekly' ? 'Week' : 'Month')
+        ], body => {
+            if (!result.muscles.length) {
+                body.append(element('p', 'analytics-empty', 'No sessions logged yet'));
+                return;
+            }
+            const table = element('div', 'analytics-muscle-table');
+            const header = element('div', 'analytics-muscle-row analytics-muscle-header');
+            header.append(element('span', '', 'Muscle group'), element('span', '', 'Days'), element('span', '', 'Exercises'));
+            table.append(header);
+            result.muscles.forEach(muscle => {
+                const row = element('div', 'analytics-muscle-row');
+                const sessions = element('span', '', String(muscle.sessions));
+                sessions.append(trend(muscle.sessions, muscle.previousSessions));
+                const count = element('span', '', String(muscle.exercises));
+                count.append(trend(muscle.exercises, muscle.previousExercises));
+                row.append(element('span', '', capitalize(muscle.name)), sessions, count);
+                table.append(row);
+            });
+            body.append(table, element('p', 'analytics-note', `Sessions: ${result.totalSessions} total`));
+        }, { className: 'analytics-disclosure analytics-panel' });
+    }
+
+    function renderRadar(parent, title, muscles, key, label, empty) {
+        const section = panel(parent, title);
+        if (!muscles.length) {
+            section.append(element('p', 'analytics-empty', empty));
+            return;
+        }
+        const sorted = muscles.slice().sort((a, b) => a.name.localeCompare(b.name));
+        void draw(chartHost(section), 'radar', sorted.map(muscle => `${capitalize(muscle.name)} (${muscle[key]})`),
+            [{ label, values: sorted.map(muscle => muscle[key]) }], { radar: true });
+    }
+
+    function renderPeriod(exercises, workouts, period) {
+        const offset = state.offsets[period];
+        const result = comparePeriod(exercises, workouts, period, offset);
+        const unit = period === 'weekly' ? 'week' : 'month';
+        const navigation = element('div', 'analytics-period');
+        const previous = iconButton('arrow-left', `Previous ${unit}`, 'analytics-arrow', () => {
+            state.offsets[period]--;
+            render(mode);
+        });
+        const next = iconButton('arrow-right', `Next ${unit}`, 'analytics-arrow', () => {
+            state.offsets[period]++;
+            render(mode);
+        });
+        next.disabled = !result.range.canNext;
+        navigation.append(previous, element('strong', '', periodLabel(period, offset, result.range)), next);
+        root.append(navigation);
+        renderMuscleSessions(root, result, period);
+        renderRadar(root, 'Muscle Balance', result.muscles, 'sessions', 'Sessions', 'No sessions this period');
+        renderRadar(root, 'Muscle Exercise Balance', result.muscles, 'exercises', 'Exercises', 'No exercises this period');
+    }
+
+    function chartTypeChips(parent, selected, onChange) {
+        return chips(parent, [['bar', 'Bar'], ['line', 'Line']], selected, onChange);
+    }
+
+    function renderProgress(card, exercises, workouts) {
+        destroyWithin(card);
+        card.replaceChildren(element('h3', '', 'Progressive Overload'));
+        const groups = groupProgressExercises(exercises, workouts);
+        const isOpenUnweighted = () => groups.some(group => group.exercises.some(({ exercise }) =>
+            !exercise.requiresWeight && state.open[`ex:${exercise.id}`] === true));
+        if (state.metric === 'weight' && isOpenUnweighted()) {
+            state.metric = 'reps';
+            save();
+        }
+        const refresh = () => renderProgress(card, exercises, workouts);
+        const controls = element('div', 'analytics-controls');
+        const metrics = chips(controls, [['relative', 'Relative %'], ['weight', 'Weight'], ['reps', 'Reps']], state.metric, value => {
+            state.metric = value;
+            save();
+            refresh();
+        });
+        const weight = metrics.children[1];
+        weight.title = 'Heaviest set per day (kg)';
+        if (isOpenUnweighted()) {
+            weight.disabled = true;
+            weight.title = 'Weight is unavailable while a bodyweight exercise is open';
+        }
+        chartTypeChips(controls, state.chartType, value => {
+            state.chartType = value;
+            save();
+            refresh();
+        });
+        card.append(controls);
+        if (!groups.length) {
+            card.append(element('p', 'analytics-empty', 'No training data for this selection.'));
+            return;
+        }
+        const labels = { relative: 'Progress (% of baseline)', weight: 'Max weight (kg)', reps: 'Reps' };
+        groups.forEach((group, index) => {
+            disclosure(card, `muscle:${group.muscle}`, index === 0, [
+                element('span', '', capitalize(group.muscle)),
+                element('small', 'analytics-badge', `${group.exercises.length} exercise${group.exercises.length === 1 ? '' : 's'}`)
+            ], body => {
+                group.exercises.forEach(({ exercise, sessions }) => {
+                    const key = `ex:${exercise.id}`;
+                    disclosure(body, key, false, [
+                        element('span', '', exercise.name),
+                        element('small', 'analytics-badge', `${sessions} session${sessions === 1 ? '' : 's'}`)
+                    ], host => {
+                        const series = getExerciseProgress(exercise, workouts, state.metric);
+                        void draw(chartHost(host, 'compact'), state.chartType, series.labels,
+                            [{ label: labels[series.metric], values: series.values }]);
+                    }, {
+                        className: 'analytics-disclosure analytics-exercise',
+                        onToggle: exercise.requiresWeight ? null : () => {
+                            refresh();
+                            [...card.querySelectorAll('details')].find(item => item.dataset.key === key)
+                                ?.querySelector('summary').focus();
+                        }
+                    });
+                });
+            });
+        });
+    }
+
+    function renderActivity(parent, weeks, labels) {
+        const section = panel(parent, 'Weekly Muscle Activity');
+        const grid = element('div', 'analytics-activity');
+        chartTypeChips(section, state.activityChartType, value => {
+            state.activityChartType = value;
+            save();
+            destroyWithin(grid);
+            grid.replaceChildren();
+            renderActivityCharts(grid, weeks, labels);
+        });
+        section.append(grid);
+        renderActivityCharts(grid, weeks, labels);
+    }
+
+    function renderActivityCharts(grid, weeks, labels) {
+        const muscles = [...new Set(weeks.flatMap(week => Object.keys(week.muscleGroupCounts)))].sort();
+        if (!muscles.length) grid.append(element('p', 'analytics-empty', 'No training data for this selection.'));
+        muscles.forEach(muscle => disclosure(grid, `activity:${muscle}`, true, [element('span', '', capitalize(muscle))], body => {
+            void draw(chartHost(body, 'small'), state.activityChartType, labels,
+                [{ label: 'Exercises', values: weeks.map(week => week.muscleGroupCounts[muscle] || 0) }]);
+        }));
+    }
+
+    function renderOverall(exercises, workouts) {
+        const weeks = getTrainingWeeks(exercises, workouts);
+        const labels = weeks.map(week => weekLabel(week.weekStart));
+        const frequency = panel(root, 'Training Frequency');
+        void draw(chartHost(frequency, 'small'), 'bar', labels,
+            [{ label: 'Training days', values: weeks.map(week => week.frequency) }], { max: 7 });
+        const progress = element('section', 'analytics-panel');
+        root.append(progress);
+        renderProgress(progress, exercises, workouts);
+        renderActivity(root, weeks, labels);
     }
 
     function renderStatistics(exercises, workouts) {
         root.append(element('h2', 'analytics-heading', 'Training statistics'));
+        renderKpis(exercises, workouts);
         chips(root, [['weekly', 'Weekly'], ['monthly', 'Monthly'], ['overall', 'Overall']], state.period, value => {
             state.period = value;
             save();
             render(mode);
         });
-        const range = getPeriodRange(state.period, state.offsets[state.period]);
-        const navigation = element('div', 'analytics-period');
-        const previous = button('‹', 'analytics-chip', () => {
-            state.offsets[state.period]--;
-            render(mode);
-        }, 'Previous period');
-        const next = button('›', 'analytics-chip', () => {
-            state.offsets[state.period]++;
-            render(mode);
-        }, 'Next period');
-        previous.disabled = state.period === 'overall';
-        next.disabled = !range.canNext;
-        navigation.append(previous, element('strong', '', range.start ? `${range.start} — ${range.end}` : 'All training history'), next);
-        root.append(navigation);
-        const summary = summarizeWorkouts(exercises, workouts, range);
-        const kpis = element('div', 'analytics-kpis');
-        for (const [label, value] of [
-            ['Training days', summary.days], ['Sets', summary.sets], ['Exercises', summary.exercises],
-            ['Total reps', summary.reps], ['Volume · kg-reps', summary.weightedVolume], ['Unweighted reps', summary.unweightedReps]
-        ]) {
-            const kpi = element('div', 'analytics-kpi');
-            kpi.append(element('strong', '', formatNumber(value)), element('span', '', label));
-            kpis.append(kpi);
-        }
-        root.append(kpis);
-        if (summary.unknownSets) root.append(element('p', 'analytics-note',
-            `${summary.unknownSets} sets reference unavailable exercises; included in days, sets and reps, excluded from muscle and volume totals.`));
-        const radar = panel(root, 'Muscle balance');
-        radar.append(element('p', 'analytics-note', 'Sessions = distinct days. Exercises = distinct exercise/day pairs.'));
-        void draw(chartHost(radar), 'radar', summary.muscles.map(muscle => muscle.name), [
-            { label: 'Sessions', values: summary.muscles.map(muscle => muscle.sessions) },
-            { label: 'Exercises', values: summary.muscles.map(muscle => muscle.exercises) }
-        ], { radar: true });
-        const frequency = panel(root, 'Weekly frequency');
-        void draw(chartHost(frequency), 'bar', summary.weeks.map(week => week.weekStart), [
-            { label: 'Training days', values: summary.weeks.map(week => week.frequency) }
-        ]);
-        renderActivity(root, summary, range);
-        renderProgress(exercises, workouts, range);
+        if (state.period === 'overall') renderOverall(exercises, workouts);
+        else renderPeriod(exercises, workouts, state.period);
     }
 
     /** Render either analytics mode from the current parent-owned snapshots. */

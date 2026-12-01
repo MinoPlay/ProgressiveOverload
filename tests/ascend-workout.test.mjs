@@ -24,6 +24,7 @@ class Node {
     append(...nodes) { nodes.forEach(node => { node.parent = this; }); this.children.push(...nodes); }
     prepend(...nodes) { nodes.forEach(node => { node.parent = this; }); this.children.unshift(...nodes); }
     replaceChildren(...nodes) { this.children = []; this.ownText = ''; this.append(...nodes); }
+    contains(node) { return this === node || this.children.some(child => child.contains(node)); }
     remove() { this.parent.children = this.parent.children.filter(node => node !== this); }
     showModal() { this.open = true; }
     close() { this.open = false; this.listeners.close?.(); }
@@ -38,15 +39,25 @@ async function fixture(t, {
     plannedLayout = layout, catalog = exercises, trainingOptions = {}, storage = {}, rerenderOnChange = false
 } = {}) {
     const previousDocument = globalThis.document;
+    const previousLocalStorage = globalThis.localStorage;
     const previousConfirm = window.confirm;
+    const preferences = new Map();
     const body = new Node('body');
     globalThis.document = {
         body,
         createElement: tag => new Node(tag),
         createElementNS: (_, tag) => new Node(tag)
     };
+    globalThis.localStorage = {
+        getItem: key => preferences.get(key) ?? null,
+        setItem: (key, value) => preferences.set(key, value)
+    };
     window.confirm = () => true;
-    t.after(() => { globalThis.document = previousDocument; window.confirm = previousConfirm; });
+    t.after(() => {
+        globalThis.document = previousDocument;
+        globalThis.localStorage = previousLocalStorage;
+        window.confirm = previousConfirm;
+    });
     const records = new Map();
     const journal = {
         async get(key) { return records.get(key); },
@@ -78,6 +89,95 @@ async function fixture(t, {
         (node.ownText === label || node.attributes['aria-label'] === label));
     return { body, root, view, controller, journal, options, controls };
 }
+
+test('weekly balance starts expanded and remembers collapse and expansion across views and rerenders', async t => {
+    const { root, view, controls, controller } = await fixture(t);
+    const toggle = controls('This week · muscle balance')[0];
+    assert.ok(toggle);
+    assert.equal(toggle.attributes['aria-expanded'], 'true');
+    const content = find(root, node => node.id === toggle.attributes['aria-controls'])[0];
+    assert.match(content.textContent, /No muscle data/);
+    await toggle.click();
+    assert.equal(toggle.attributes['aria-expanded'], 'false');
+    assert.equal(content.hidden, true);
+    assert.equal(content.textContent, '');
+    view.render();
+    assert.equal(controls('This week · muscle balance')[0].attributes['aria-expanded'], 'false');
+
+    const reload = () => createTrainingView({
+        root, controller, getExercises: () => exercises, notify: () => {}
+    }).render();
+    reload();
+    assert.equal(controls('This week · muscle balance')[0].attributes['aria-expanded'], 'false');
+    await controls('This week · muscle balance')[0].click();
+    reload();
+    assert.equal(controls('This week · muscle balance')[0].attributes['aria-expanded'], 'true');
+});
+
+test('collapsed weekly balance hides loading, error, empty and chart content without reading workouts', async t => {
+    let status = 'loading';
+    let reads = 0;
+    const { root, view, controls } = await fixture(t, {
+        trainingOptions: {
+            getWeekStatus: () => status,
+            getWeekError: () => 'Weekly data unavailable',
+            getWeekWorkouts: () => { reads++; return [{ exerciseId: 'press', date: '2026-12-01', reps: 5, weight: 50 }]; }
+        }
+    });
+    assert.match(root.textContent, /Loading this week/);
+    await controls('This week · muscle balance')[0].click();
+    for (status of ['error', 'ready']) {
+        view.render();
+        assert.doesNotMatch(root.textContent, /Loading this week|Weekly data unavailable|No muscle data|Loading chart/);
+        assert.equal(find(root, node => node.tagName === 'canvas').length, 0);
+    }
+    assert.equal(reads, 0);
+    await controls('This week · muscle balance')[0].click();
+    assert.equal(reads, 1);
+    assert.equal(find(root, node => node.tagName === 'canvas').length, 1);
+    await controls('This week · muscle balance')[0].click();
+    assert.equal(find(root, node => node.tagName === 'canvas').length, 0);
+});
+
+test('weekly preference write failure is reported without blocking the disclosure', async t => {
+    const notifications = [];
+    const { controls } = await fixture(t, {
+        trainingOptions: { notify: (...args) => notifications.push(args) }
+    });
+    localStorage.setItem = () => { throw new Error('Storage unavailable'); };
+    await controls('This week · muscle balance')[0].click();
+    assert.equal(controls('This week · muscle balance')[0].attributes['aria-expanded'], 'false');
+    assert.match(notifications[0][0], /Storage unavailable/);
+    assert.equal(notifications[0][1], true);
+});
+
+test('unstarted planner actions share one bottom group and only that planner loses Save as plan', async t => {
+    let ready = false;
+    const { root, view, controller, controls } = await fixture(t, {
+        trainingOptions: { isReadyToStart: () => ready }
+    });
+    const add = controls('Add exercise')[0];
+    const start = controls('Start session')[0];
+    const clear = controls('Clear')[0];
+    assert.equal(add.parent, start.parent);
+    assert.equal(clear.parent, start.parent);
+    assert.equal(root.children.at(-1), start.parent);
+    assert.deepEqual(start.parent.children, [add, start, clear]);
+    assert.equal(controls('Save as plan').length, 0);
+    assert.equal(start.disabled, true);
+    ready = true;
+    view.render();
+    assert.equal(controls('Start session')[0].disabled, false);
+    controller.snapshot = {
+        session: { status: 'review', id: 'active', date: '2026-12-01', layout },
+        goals: [], workouts: []
+    };
+    view.render();
+    assert.equal(controls('Save as plan').length, 1);
+    await controls('Replace session layout')[0].click();
+    assert.equal(controls('Save as plan').length, 1);
+    assert.equal(controls('Save session layout').length, 1);
+});
 
 test('Start resolves the current local date at click time, not when the planner opened', async t => {
     t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 10, 30, 23, 59).getTime() });

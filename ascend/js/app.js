@@ -10,7 +10,7 @@ import { createTrainingView } from './workout.js';
 import { createJournalView } from './journal.js';
 import { createLibraryView } from './library.js';
 import { createAnalyticsView } from './analytics.js';
-import { button, element } from './ui.js';
+import { button, element, openDialog } from './ui.js';
 import { getWeekStart } from '../../js/utils.js';
 
 const state = {
@@ -25,6 +25,7 @@ const state = {
     progressionStatus: 'not-loaded',
     progressionError: '',
     progressionRequest: 0,
+    progressionDialog: null,
     toastTimer: null,
     controller: null,
     trainingView: null,
@@ -114,7 +115,21 @@ const achievementNames = {
 };
 
 function renderProgression() {
-    const panel = document.getElementById('progression-panel');
+    renderProgressionPanel(document.getElementById('progression-panel'));
+    if (state.progressionDialog) renderProgressionPanel(state.progressionDialog.body);
+}
+
+function openProgression() {
+    if (state.progressionDialog) return;
+    const popup = openDialog('Personal progression');
+    popup.body.classList.add('progression-panel');
+    popup.body.setAttribute('aria-live', 'polite');
+    state.progressionDialog = popup;
+    popup.dialog.addEventListener('close', () => { state.progressionDialog = null; }, { once: true });
+    loadProgression();
+}
+
+function renderProgressionPanel(panel) {
     panel.replaceChildren();
     const title = document.createElement('p');
     title.className = 'eyebrow';
@@ -398,6 +413,7 @@ async function sharedDataChanged() {
     state.journalStatus = 'not-loaded';
     await loadTrainingWeek();
     if (['training', 'journal'].includes(state.activeScreen)) await loadJournal();
+    if (state.progressionDialog) await loadProgression();
 }
 
 function initializeDataViews() {
@@ -505,6 +521,8 @@ document.getElementById('sign-in-form').addEventListener('submit', async event =
     }
 });
 
+document.getElementById('open-progression').addEventListener('click', openProgression);
+
 document.getElementById('sign-out').addEventListener('click', async () => {
     try {
         await SupabaseAuth.signOut();
@@ -557,7 +575,7 @@ document.addEventListener('visibilitychange', async () => {
         updateSharedDataSnapshot();
         await loadTrainingWeek();
         if (['training', 'journal'].includes(state.activeScreen)) await loadJournal();
-        if (state.activeScreen === 'system') await loadProgression();
+        if (state.activeScreen === 'system' || state.progressionDialog) await loadProgression();
         document.getElementById('connection-state').textContent = 'SYNCED';
     } catch (error) {
         document.getElementById('connection-state').textContent = 'OFFLINE';

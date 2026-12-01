@@ -422,6 +422,7 @@ h2 {
 .session-step strong { font-size: 10px; font-weight: 500; overflow-wrap: anywhere; }
 .session-step small { margin-top: 2px; font: 8px Consolas, monospace; }
 .planner-actions { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.planner-bottom-actions { justify-content: center; align-items: center; flex-wrap: wrap; margin: 10px 0 0; }
 .planner-secondary { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .training-select {
     display: block;
@@ -769,6 +770,10 @@ button.art-button.planner-replace {
 .picker-results .exercise-thumb { width: 40px; height: 30px; }
 .week-overview { margin: 6px 0 10px; padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .week-overview h2 { margin: 0; color: var(--lilac); font-size: 13px; }
+.week-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.week-toggle::after { content: '+'; font-size: 18px; }
+.week-toggle[aria-expanded="true"]::after { content: '−'; }
+.week-toggle:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .week-overview .analytics-chart { height: 210px; }
 summary { cursor: pointer; min-height: 32px; align-content: center; }
 .previous-training { font-size: 10px; overflow-wrap: anywhere; }

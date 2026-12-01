@@ -59,6 +59,13 @@ export function createTrainingView({
     let completionDialog = null;
     const shownCompletions = new Set();
     const charts = createChartRenderer({ root });
+    const weekPreferenceKey = 'ascend:week-balance-collapsed';
+    let weekCollapsed = false;
+    try {
+        weekCollapsed = localStorage.getItem(weekPreferenceKey) === 'true';
+    } catch (failure) {
+        notify(`Could not restore weekly balance preference: ${failure.message}`, true);
+    }
 
     function exerciseById(id) {
         const exercise = getExercises().find(item => item.id === id);
@@ -239,7 +246,7 @@ export function createTrainingView({
                 }
             });
         }));
-        root.append(plannerActions);
+        if (isEditing) root.append(plannerActions);
 
         const list = element('div', 'planner-list');
         const counts = { single: 0, superset: 0 };
@@ -319,13 +326,9 @@ export function createTrainingView({
         });
         if (!groups.length) list.append(element('p', 'empty-note', 'Add exercises to start.'));
         root.append(list);
-        if (groups.length) {
+        if (isEditing && groups.length) {
             const secondary = element('div', 'planner-secondary');
             secondary.append(artAction('save', 'Save as plan', () => onSavePlan(structuredClone(groups))));
-            if (!isEditing) secondary.append(artAction('clear', 'Clear', () => {
-                assertLayoutLoadAllowed(controller);
-                if (window.confirm('Clear the exercises in your unstarted plan?')) groups = [];
-            }));
             root.append(secondary);
         }
 
@@ -358,6 +361,12 @@ export function createTrainingView({
         }, 'training-primary-art');
         start.disabled ||= groups.length === 0 || !isReadyToStart();
         plannerActions.append(start);
+        if (groups.length) plannerActions.append(artAction('clear', 'Clear', () => {
+            assertLayoutLoadAllowed(controller);
+            if (window.confirm('Clear the exercises in your unstarted plan?')) groups = [];
+        }));
+        plannerActions.classList.add('planner-bottom-actions');
+        root.append(plannerActions);
     }
 
     function createInput(exercise, field, initial, labelText) {
@@ -507,8 +516,34 @@ export function createTrainingView({
 
     function renderWeekSummary() {
         const summary = element('section', 'week-overview');
-        summary.append(element('h2', '', 'This week · muscle balance'));
+        const heading = element('h2');
+        const content = element('div');
+        content.id = 'week-balance-content';
+        const label = 'This week · muscle balance';
+        const toggle = button(label, 'week-toggle', () => {
+            weekCollapsed = !weekCollapsed;
+            try {
+                localStorage.setItem(weekPreferenceKey, String(weekCollapsed));
+            } catch (failure) {
+                notify(`Could not save weekly balance preference: ${failure.message}`, true);
+            }
+            update();
+        }, label);
+        toggle.setAttribute('aria-controls', content.id);
+        function update() {
+            toggle.setAttribute('aria-expanded', String(!weekCollapsed));
+            charts.destroyWithin(content);
+            content.replaceChildren();
+            content.hidden = weekCollapsed;
+            if (!weekCollapsed) renderWeekContent(content);
+        }
+        heading.append(toggle);
+        summary.append(heading, content);
         root.append(summary);
+        update();
+    }
+
+    function renderWeekContent(summary) {
         const status = getWeekStatus();
         if (status !== 'ready') {
             summary.append(element('p', status === 'error' ? 'analytics-error' : 'analytics-empty',

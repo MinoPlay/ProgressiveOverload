@@ -4,6 +4,10 @@ insert into auth.users (id) values
     ('33333333-3333-3333-3333-333333333333'),
     ('44444444-4444-4444-4444-444444444444');
 
+-- Existing accounts retain v1 until explicitly accepting the rules review.
+insert into progressive_overload.ascend_progression_state (user_id, rules_version)
+values ('33333333-3333-3333-3333-333333333333', 'v1');
+
 insert into progressive_overload.exercises
     (user_id, id, name, equipment_type, muscle, requires_weight)
 values

@@ -65,7 +65,18 @@ test('Ascend session snapshot maps the saved XP receipt without guessing an olde
             goals: [],
             workouts: []
         });
+
         assert.equal(snapshot.session.completionXpAwarded, expected);
+    }
+});
+
+test('Ascend maps the immutable reward breakdown and leaves legacy breakdowns unavailable', () => {
+    const rewards = { totalXp: 240, essence: 1, xpLines: [
+        { key: 'exercise-day:2026-01-02:press', label: 'Increased volume', amount: 25 }
+    ], achievements: [{ key: 'first-workout', name: 'Strong start', xp: 100, essence: 1 }] };
+    for (const receipt of [rewards, null]) {
+        const snapshot = ascendSessionFromSnapshot({ session: { completion_rewards: receipt }, goals: [], workouts: [] });
+        assert.deepEqual(snapshot.session.completionRewards, receipt);
     }
 });
 

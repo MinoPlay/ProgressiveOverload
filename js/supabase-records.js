@@ -129,7 +129,8 @@ export function ascendSessionFromSnapshot(snapshot) {
             layout: row.layout,
             startedAt: row.started_at,
             completedAt: row.completed_at,
-            completionXpAwarded: row.completion_xp_awarded ?? null
+            completionXpAwarded: row.completion_xp_awarded ?? null,
+            completionRewards: row.completion_rewards ?? null
         },
         goals: snapshot.goals.map(goal => ({
             exerciseId: goal.exercise_id,

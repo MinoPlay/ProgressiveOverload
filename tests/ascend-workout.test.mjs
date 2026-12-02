@@ -405,7 +405,16 @@ test('completion opens one saved-session summary after acknowledgement and Conti
     assert.equal(find(body, node => node.tagName === 'dialog').length, 0);
     assert.equal(controller.busy, true);
 
-    acknowledge({ ...review, session: { ...review.session, status: 'completed', revision: 5, completionXpAwarded: 125 } });
+    acknowledge({ ...review, session: {
+        ...review.session, status: 'completed', revision: 5, completionXpAwarded: 225,
+        completionRewards: {
+            totalXp: 225, essence: 1,
+            xpLines: [{ key: 'day:2026-12-01', label: 'Training day', amount: 100 },
+                { key: 'exercise-day:2026-12-01:press', label: 'Matched volume', amount: 25 },
+                { key: 'achievement:first-workout', label: 'Strong start', amount: 100 }],
+            achievements: [{ key: 'first-workout', name: 'Strong start', category: 'training', xp: 100, essence: 1 }]
+        }
+    } });
     await finishing;
     const dialogs = find(body, node => node.tagName === 'dialog');
     assert.equal(dialogs.length, 1);
@@ -415,7 +424,11 @@ test('completion opens one saved-session summary after acknowledgement and Conti
     assert.match(dialog.textContent, /18.*Unweighted reps/);
     assert.match(dialog.textContent, /4.*Sets/);
     assert.match(dialog.textContent, /3.*Exercises/);
-    assert.match(dialog.textContent, /\+125.*XP earned/);
+    assert.match(dialog.textContent, /\+225.*XP earned/);
+    assert.match(dialog.textContent, /Matched volume.*\+25/);
+    assert.match(dialog.textContent, /ACHIEVEMENT UNLOCKED/);
+    assert.match(dialog.textContent, /Strong start/);
+    assert.match(dialog.textContent, /\+1 Essence/);
     assert.match(dialog.textContent, /View details/);
     assert.match(dialog.textContent, /Press.*5.*82\.5.*4.*80/);
     assert.match(dialog.textContent, /Pull-ups.*7/);

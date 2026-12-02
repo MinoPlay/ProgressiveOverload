@@ -78,10 +78,11 @@ export function selectPreviousBaseline(sessions, cutoff) {
 /**
  * Create stable daily XP entitlements from finalized training sessions.
  * Multiple completed sessions on one date share the daily and exercise-match caps.
- * @param {Array<{date: string, completed: boolean, exercises: Array<{exerciseId: string, goalMet: boolean}>}>} sessions
+ * @param {Array<{date: string, completed: boolean, exercises: Array<{exerciseId: string, goalMet?: boolean, volume?: number|null, baseline?: number|null}>}>} sessions
+ * @param {'v1'|'v2'} rulesVersion
  * @returns {Array<{key: string, date: string, type: string, amount: number}>}
  */
-export function buildXpEntitlements(sessions) {
+export function buildXpEntitlements(sessions, rulesVersion = 'v1') {
     if (!Array.isArray(sessions)) {
         throw new TypeError('Sessions must be an array.');
     }
@@ -92,11 +93,15 @@ export function buildXpEntitlements(sessions) {
         if (typeof session.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(session.date)) {
             throw new TypeError('Completed sessions must have a YYYY-MM-DD date.');
         }
-        if (!byDate.has(session.date)) byDate.set(session.date, new Set());
+        if (rulesVersion === 'v2' && !session.exercises.length) return;
+        if (!byDate.has(session.date)) byDate.set(session.date, new Map());
         session.exercises.forEach(exercise => {
-            if (exercise.goalMet && exercise.exerciseId) {
-                byDate.get(session.date).add(exercise.exerciseId);
-            }
+            if (!exercise.exerciseId) return;
+            const score = rulesVersion === 'v2'
+                ? scoreExerciseVolume(exercise.volume, exercise.baseline)
+                : { amount: exercise.goalMet ? 25 : 0 };
+            const best = byDate.get(session.date);
+            if (score.amount > (best.get(exercise.exerciseId)?.amount || 0)) best.set(exercise.exerciseId, score);
         });
     });
 
@@ -104,13 +109,34 @@ export function buildXpEntitlements(sessions) {
         .sort(([a], [b]) => a.localeCompare(b))
         .flatMap(([date, exerciseIds]) => [
             { key: `day:${date}`, date, type: 'training-day', amount: 100 },
-            ...[...exerciseIds].sort().map(exerciseId => ({
+            ...[...exerciseIds].sort(([a], [b]) => a.localeCompare(b)).map(([exerciseId, score]) => ({
                 key: `exercise-day:${date}:${exerciseId}`,
                 date,
-                type: 'goal-match',
-                amount: 25
+                type: rulesVersion === 'v2' ? 'exercise-performance' : 'goal-match',
+                amount: score.amount
             }))
         ]);
+}
+
+/**
+ * Score a valid completed exercise against its frozen previous-session volume.
+ * @param {number|null} volume Null means unavailable weighted data.
+ * @param {number|null} baseline
+ * @returns {{outcome: string, amount: number}}
+ */
+export function scoreExerciseVolume(volume, baseline) {
+    if (volume === null) return { outcome: 'unavailable', amount: 0 };
+    if (!Number.isFinite(volume) || volume < 0 ||
+        (baseline !== null && (!Number.isFinite(baseline) || baseline < 0))) {
+        throw new TypeError('Exercise volumes must be non-negative numbers or null.');
+    }
+    if (baseline === null || baseline === 0) return { outcome: 'baseline', amount: 15 };
+    // Match the database's six-decimal volume comparisons.
+    const current = Math.round(volume * 1e6);
+    const previous = Math.round(baseline * 1e6);
+    if (current < previous) return { outcome: 'lower', amount: 10 };
+    if (current === previous) return { outcome: 'matched', amount: 25 };
+    return { outcome: 'increased', amount: 50 };
 }
 
 /**

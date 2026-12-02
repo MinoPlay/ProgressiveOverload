@@ -8,6 +8,7 @@ import { createExerciseThumb } from './exercise-thumb.js';
 import { element, button, controlArt, openDialog } from './ui.js';
 import { getVolumeSeries, summarizeWorkouts, summarizeLastSession, getTrendPercent } from './analytics-model.js';
 import { createChartRenderer } from './analytics.js';
+import { appendAchievementRewards } from './achievements.js';
 
 function glyph(direction) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -689,6 +690,22 @@ export function createTrainingView({
             stats.append(card);
         });
         body.append(stats);
+        if (session.completionRewards) {
+            const receipt = session.completionRewards;
+            const breakdown = element('details', 'achievement-xp-lines');
+            breakdown.append(element('summary', '', 'XP breakdown'));
+            receipt.xpLines.forEach(line => {
+                const row = element('p', '');
+                row.append(element('span', '', line.label), element('strong', '', `+${number(line.amount)} XP`));
+                breakdown.append(row);
+            });
+            if (!receipt.xpLines.length) {
+                breakdown.append(element('p', 'muted', 'Daily rewards already earned. Your sets are saved.'));
+            }
+            body.append(breakdown);
+            if (receipt.essence) body.append(element('p', 'achievement-reward', `+${number(receipt.essence)} Essence crystals`));
+            appendAchievementRewards(body, receipt.achievements);
+        }
         if (summary.unavailableSets) {
             body.append(element('p', 'completion-note', 'Some saved sets reference unavailable exercise information.'));
         }

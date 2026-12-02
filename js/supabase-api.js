@@ -168,6 +168,30 @@ export const SupabaseAPI = {
     },
 
     /**
+     * Accept a fresh before/after review of the new progression rules.
+     * @param {string} fingerprint
+     * @returns {Promise<object>}
+     */
+    async acceptAscendProgressionRules(fingerprint) {
+        const client = await getSupabaseClient();
+        const { data, error } = await client.rpc('ascend_accept_progression_rules', { p_fingerprint: fingerprint });
+        if (error) this._throw(error);
+        return data;
+    },
+
+    /**
+     * Equip an earned cosmetic title, or clear the current title.
+     * @param {string|null} title
+     * @returns {Promise<object>}
+     */
+    async equipAscendTitle(title) {
+        const client = await getSupabaseClient();
+        const { data, error } = await client.rpc('ascend_equip_title', { p_title: title });
+        if (error) this._throw(error);
+        return data;
+    },
+
+    /**
      * Explicitly finalize reviewed legacy training days and reconcile progression.
      * @param {Array<{date: string, fingerprint: string}>} days
      * @returns {Promise<object>}

@@ -4,6 +4,10 @@ insert into auth.users (id) values
     ('11111111-1111-1111-1111-111111111111'),
     ('22222222-2222-2222-2222-222222222222');
 
+-- Exercise the backwards-compatible session and immutable v1 receipt path.
+insert into progressive_overload.ascend_progression_state (user_id, rules_version)
+values ('11111111-1111-1111-1111-111111111111', 'v1');
+
 insert into progressive_overload.exercises
     (user_id, id, name, equipment_type, muscle, requires_weight)
 values

@@ -6,7 +6,8 @@ import {
     buildXpEntitlements,
     describeLevel,
     groupExerciseSessions,
-    selectPreviousBaseline
+    selectPreviousBaseline,
+    scoreExerciseVolume
 } from '../ascend/js/progression.js';
 
 test('level costs grow by 50 XP per level starting at 250 XP', () => {
@@ -150,4 +151,33 @@ test('multiple sessions on a date count as one training day and do not duplicate
         { key: 'first-workout', earnedDate: '2026-03-01' },
         { key: 'first-goal-match', earnedDate: '2026-03-01' }
     ]);
+});
+
+test('v2 rewards lower, equal, higher and first-exposure exercise volume differently', () => {
+    assert.deepEqual([90, 100, 110].map(volume => scoreExerciseVolume(volume, 100)),
+        [{ outcome: 'lower', amount: 10 }, { outcome: 'matched', amount: 25 }, { outcome: 'increased', amount: 50 }]);
+    assert.deepEqual(scoreExerciseVolume(50, null), { outcome: 'baseline', amount: 15 });
+    assert.deepEqual(scoreExerciseVolume(50, 0), { outcome: 'baseline', amount: 15 });
+    assert.deepEqual(scoreExerciseVolume(null, 100), { outcome: 'unavailable', amount: 0 });
+    assert.equal(scoreExerciseVolume(0.1 + 0.2, 0.3).outcome, 'matched');
+    assert.equal(scoreExerciseVolume(100.001, 100).outcome, 'increased');
+    assert.throws(() => scoreExerciseVolume(-1, 100), TypeError);
+});
+
+test('v2 exercise/day entitlements retain only the best reward, including across sessions', () => {
+    const sessions = [90, 100, 110, 50].map(volume => ({
+        date: '2026-03-01', completed: true,
+        exercises: [{ exerciseId: 'press', volume, baseline: 100 }]
+    }));
+    sessions.push({ date: '2026-03-02', completed: true, exercises: [
+        { exerciseId: 'press', volume: 50, baseline: null },
+        { exerciseId: 'broken', volume: null, baseline: 100 }
+    ] });
+    sessions.push({ date: '2026-03-03', completed: true, exercises: [] });
+    const awards = buildXpEntitlements(sessions, 'v2');
+    assert.deepEqual(awards.map(({ key, amount }) => [key, amount]), [
+        ['day:2026-03-01', 100], ['exercise-day:2026-03-01:press', 50],
+        ['day:2026-03-02', 100], ['exercise-day:2026-03-02:press', 15]
+    ]);
+    assert.deepEqual(buildXpEntitlements([{ ...sessions[0], completed: false }], 'v2'), []);
 });

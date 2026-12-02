@@ -10,6 +10,7 @@ import { createTrainingView } from './workout.js';
 import { createJournalView } from './journal.js';
 import { createLibraryView } from './library.js';
 import { createAnalyticsView } from './analytics.js';
+import { createAchievementsView } from './achievements.js';
 import { button, element, openDialog } from './ui.js';
 import { getWeekStart } from '../../js/utils.js';
 
@@ -32,6 +33,7 @@ const state = {
     journalView: null,
     libraryView: null,
     analyticsView: null,
+    achievementsView: null,
     journalMode: 'records',
     journalLoadPromise: null,
     weekWorkouts: [],
@@ -62,7 +64,7 @@ function showView(view) {
 }
 
 function renderScreen(name) {
-    if (!['training', 'journal', 'library', 'system'].includes(name)) name = 'training';
+    if (!['training', 'journal', 'library', 'achievements', 'system'].includes(name)) name = 'training';
     state.activeScreen = name;
     if (name !== 'journal') state.analyticsView?.dispose();
     localStorage.setItem('ascend:screen', name);
@@ -106,17 +108,10 @@ function renderLibrary() {
     state.libraryView?.render();
 }
 
-const achievementNames = {
-    'first-workout': 'First workout',
-    'first-goal-match': 'First goal matched',
-    'ten-training-days': 'Ten training days',
-    'twenty-five-training-days': 'Twenty-five training days',
-    'ten-goal-matches': 'Ten goal matches'
-};
-
 function renderProgression() {
     renderProgressionPanel(document.getElementById('progression-panel'));
     if (state.progressionDialog) renderProgressionPanel(state.progressionDialog.body);
+    state.achievementsView?.render();
 }
 
 function openProgression() {
@@ -206,31 +201,11 @@ function renderProgressionPanel(panel) {
     });
     panel.append(stats);
 
-    if (summary.achievements.length) {
-        const heading = document.createElement('p');
-        heading.className = 'eyebrow progression-subheading';
-        heading.textContent = 'ACHIEVEMENTS';
-        panel.append(heading);
-        const badges = document.createElement('div');
-        badges.className = 'achievement-list';
-        summary.achievements.forEach(achievement => {
-            const badge = document.createElement('div');
-            badge.className = 'achievement-item';
-            const icon = document.createElement('span');
-            icon.setAttribute('aria-hidden', 'true');
-            icon.textContent = '◇';
-            const text = document.createElement('span');
-            text.textContent = `${achievementNames[achievement.key] || achievement.key} · ${achievement.earnedDate}`;
-            badge.append(icon, text);
-            badges.append(badge);
-        });
-        panel.append(badges);
-    } else {
-        const none = document.createElement('p');
-        none.className = 'muted';
-        none.textContent = 'No achievements unlocked yet.';
-        panel.append(none);
-    }
+    panel.append(button('View achievements and rewards', 'training-button', () => {
+        state.progressionDialog?.close();
+        renderScreen('achievements');
+        loadProgression();
+    }));
 
     if (summary.invalidWeightedSessions) {
         const warning = document.createElement('p');
@@ -281,6 +256,18 @@ function renderProgressionPanel(panel) {
         message.textContent = 'Progression reflects finalized days and completed sessions. Nothing is awarded from a preview.';
         panel.append(message);
     }
+}
+
+async function saveProgressionChange(save, message) {
+    const request = ++state.progressionRequest;
+    const summary = await save();
+    if (request !== state.progressionRequest || accountChanged || !SupabaseAuth.isAuthenticated()) return;
+    state.progression = summary;
+    state.progressionStatus = 'ready';
+    state.progressionError = '';
+    renderProgression();
+    state.trainingView?.render();
+    showToast(message);
 }
 
 async function loadProgression() {
@@ -413,10 +400,21 @@ async function sharedDataChanged() {
     state.journalStatus = 'not-loaded';
     await loadTrainingWeek();
     if (['training', 'journal'].includes(state.activeScreen)) await loadJournal();
-    if (state.progressionDialog) await loadProgression();
+    if (['system', 'achievements'].includes(state.activeScreen) || state.progressionDialog) await loadProgression();
 }
 
 function initializeDataViews() {
+    state.achievementsView = createAchievementsView({
+        root: document.getElementById('achievements-view'),
+        getSummary: () => state.progression,
+        getStatus: () => state.progressionStatus,
+        getError: () => state.progressionError,
+        onRetry: loadProgression,
+        onAcceptRules: fingerprint => saveProgressionChange(
+            () => Storage.acceptAscendProgressionRules(fingerprint), 'Historical reward catch-up saved.'),
+        onEquipTitle: title => saveProgressionChange(
+            () => Storage.equipAscendTitle(title), title ? 'Title equipped.' : 'Title cleared.')
+    });
     state.libraryView = createLibraryView({
         root: document.getElementById('library-view'),
         storage: Storage,
@@ -527,6 +525,7 @@ document.getElementById('sign-out').addEventListener('click', async () => {
     try {
         await SupabaseAuth.signOut();
         state.trainingView?.dispose();
+        state.achievementsView?.dispose();
         state.controller = null;
         state.trainingView = null;
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
@@ -549,7 +548,7 @@ document.querySelectorAll('[data-screen]').forEach(button => {
         renderScreen(button.dataset.screen);
         if (['training', 'journal'].includes(button.dataset.screen)) loadJournal();
         if (button.dataset.screen === 'library') renderLibrary();
-        if (button.dataset.screen === 'system') loadProgression();
+        if (['system', 'achievements'].includes(button.dataset.screen)) loadProgression();
         window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 });
@@ -575,7 +574,7 @@ document.addEventListener('visibilitychange', async () => {
         updateSharedDataSnapshot();
         await loadTrainingWeek();
         if (['training', 'journal'].includes(state.activeScreen)) await loadJournal();
-        if (state.activeScreen === 'system' || state.progressionDialog) await loadProgression();
+        if (['system', 'achievements'].includes(state.activeScreen) || state.progressionDialog) await loadProgression();
         document.getElementById('connection-state').textContent = 'SYNCED';
     } catch (error) {
         document.getElementById('connection-state').textContent = 'OFFLINE';

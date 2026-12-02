@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 1200 200">
+    <defs>
+        <linearGradient id="face" x2=".8" y2="1"><stop stop-color="#7327bd"/><stop offset=".5" stop-color="#35115b"/><stop offset="1" stop-color="#120b25"/></linearGradient>
+        <linearGradient id="edge" x2="1" y2="1"><stop stop-color="#f0c5ff"/><stop offset=".3" stop-color="#9143e0"/><stop offset=".6" stop-color="#e4aaff"/><stop offset="1" stop-color="#562289"/></linearGradient>
+        <linearGradient id="gold"><stop stop-color="#ad6b23"/><stop offset=".4" stop-color="#ffe4a0"/><stop offset=".7" stop-color="#c88a37"/><stop offset="1" stop-color="#f7d789"/></linearGradient>
+        <radialGradient id="aura"><stop stop-color="#b93bff" stop-opacity=".45"/><stop offset="1" stop-color="#853bff" stop-opacity="0"/></radialGradient>
+        <symbol id="crest" viewBox="0 0 200 200">
+            <circle cx="100" cy="100" r="100" fill="url(#aura)"/>
+            <path d="m100 15 67 34-9 85-58 49-58-49-9-85Z" fill="#120b25" stroke="url(#edge)" stroke-width="3"/>
+            <path d="m100 27 56 29-8 71-48 41-48-41-8-71Z" fill="url(#face)" stroke="#b877f0"/>
+            <path d="m100 34 49 26-7 64-42 36-42-36-7-64Z" fill="none" stroke="#ae62f3" stroke-opacity=".35"/>
+            <path d="M56 157C22 135 17 89 32 58m112 99c34-22 39-68 24-99" fill="none" stroke="url(#gold)" stroke-width="3"/>
+            <g fill="url(#gold)">
+                <path d="M28 75Q12 67 17 53 32 57 28 75m-3 21Q8 89 11 76 29 81 25 96m4 23Q12 117 11 102 28 102 29 119m11 20Q22 142 19 126 36 123 40 139m15 17Q39 165 32 150 46 141 55 156"/>
+                <path d="M172 75q16-8 11-22-15 4-11 22m3 21q17-7 14-20-18 5-14 20m-4 23q17-2 18-17-17 0-18 17m-11 20q18 3 21-13-17-3-21 13m-15 17q16 9 23-6-14-9-23 6"/>
+            </g>
+            <path d="m100 2 4 14 14 4-14 4-4 14-4-14-14-4 14-4Z" fill="#ecd0ff"/>
+            <path d="m100 173 7 9-7 10-7-10Z" fill="#d398ff"/>
+        </symbol>
+    </defs>
+    <view id="training" viewBox="0 0 200 200"/>
+    <view id="progression" viewBox="200 0 200 200"/>
+    <view id="consistency" viewBox="400 0 200 200"/>
+    <view id="strength" viewBox="600 0 200 200"/>
+    <view id="milestones" viewBox="800 0 200 200"/>
+    <view id="exploration" viewBox="1000 0 200 200"/>
+    <g>
+        <use href="#crest" width="200" height="200"/>
+        <g fill="none" stroke="#e9caff" stroke-width="7" stroke-linecap="round">
+            <path d="M60 92h80M61 79v26m12-36v46m54-46v46m12-36v26"/>
+            <path d="m82 130 13 12 24-26" stroke="#f3ce80" stroke-width="6"/>
+        </g>
+    </g>
+    <g transform="translate(200)">
+        <use href="#crest" width="200" height="200"/>
+        <path d="M61 133V111h17v22m14 0V94h17v39m14 0V75h17v58" fill="#c77dff" stroke="#edd2ff" stroke-width="2"/>
+        <path d="m61 94 27-21 17 6 29-24m-20 1 21-2-2 20" fill="none" stroke="#f3ce80" stroke-width="6" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(400)">
+        <use href="#crest" width="200" height="200"/>
+        <path d="M65 70h70v63H65Z" fill="#532184" stroke="#e9caff" stroke-width="4"/>
+        <path d="M65 85h70M79 61v18m42-18v18" stroke="#e9caff" stroke-width="5" stroke-linecap="round"/>
+        <path d="m81 109 13 12 24-25" fill="none" stroke="#f3ce80" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(600)">
+        <use href="#crest" width="200" height="200"/>
+        <path d="m100 50 11 30 31-10-19 27 22 23-33-4-12 30-10-31-33 5 21-25-20-25 31 9Z" fill="#c876ff" stroke="#ecc9ff" stroke-width="3"/>
+        <path d="m100 72 8 25-8 26-8-26Z" fill="#f3ce80"/>
+    </g>
+    <g transform="translate(800)">
+        <use href="#crest" width="200" height="200"/>
+        <path d="M79 60h42v35q0 24-21 24T79 95Zm0 10H65v16q0 17 19 19m37-35h14v16q0 17-19 19m-16 13v14m-17 7h34" fill="none" stroke="url(#gold)" stroke-width="6" stroke-linejoin="round"/>
+        <path d="m100 71 4 9 10 1-8 6 3 10-9-5-9 5 3-10-8-6 10-1Z" fill="#fff0b7"/>
+    </g>
+    <g transform="translate(1000)">
+        <use href="#crest" width="200" height="200"/>
+        <path d="M71 136V83q0-30 29-30t29 30v53" fill="#170c2a" stroke="#d591ff" stroke-width="6"/>
+        <path d="m100 70 12 29-12 30-12-30Z" fill="#efcb86" stroke="#fff1d2" stroke-width="2"/>
+        <path d="M83 136V85m34 51V85" stroke="#9e53e8" stroke-width="3"/>
+    </g>
+</svg>

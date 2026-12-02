@@ -109,6 +109,24 @@ export const Storage = {
     },
 
     /**
+     * Accept the reviewed reward-rule upgrade.
+     * @param {string} fingerprint
+     * @returns {Promise<object>}
+     */
+    async acceptAscendProgressionRules(fingerprint) {
+        return SupabaseAPI.acceptAscendProgressionRules(fingerprint);
+    },
+
+    /**
+     * Equip an unlocked category title, or clear it.
+     * @param {string|null} title
+     * @returns {Promise<object>}
+     */
+    async equipAscendTitle(title) {
+        return SupabaseAPI.equipAscendTitle(title);
+    },
+
+    /**
      * Finalize reviewed legacy training days and recalculate XP and achievements.
      * @param {Array<{date: string, fingerprint: string}>} days
      * @returns {Promise<object>}

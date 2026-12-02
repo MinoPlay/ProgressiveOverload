@@ -78,9 +78,11 @@ test('rules acceptance uses the reviewed fingerprint and exposes server failures
     t.after(() => { globalThis.document = previousDocument; });
     const root = new Node('main');
     let received;
+    const currentXp = 28950;
+    const projectedXp = 29601;
     const view = createAchievementsView({ root,
         getSummary: () => ({ ...summary, rulesReview: {
-            fingerprint: 'review-123', currentXp: 100, projectedXp: 215,
+            fingerprint: 'review-123', currentXp, projectedXp,
             achievements: [{ key: 'first-workout', xp: 100, essence: 1 }],
             essenceBalance: 1, unlockedTitles: []
         } }),
@@ -88,7 +90,8 @@ test('rules acceptance uses the reviewed fingerprint and exposes server failures
         onAcceptRules: async fingerprint => { received = fingerprint; throw new Error('History changed; refresh the preview.'); }
     });
     view.render();
-    assert.match(root.textContent, /100 → 215 XP/);
+    assert.ok(root.textContent.includes(`${currentXp.toLocaleString()} → ${projectedXp.toLocaleString()} XP`));
+    assert.match(root.textContent, /LV 98 S → LV 100 National/);
     await find(root, node => node.tagName === 'button' && node.ownText === 'Accept reviewed rewards')[0].click();
     assert.equal(received, 'review-123');
     assert.match(root.textContent, /History changed; refresh the preview/);

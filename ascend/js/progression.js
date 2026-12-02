@@ -195,7 +195,7 @@ const RANK_TIERS = [
 ];
 
 /**
- * Derive level and rank from total XP. Level L costs 250 + 50 * (L - 1) XP.
+ * Derive level and rank from total XP. Level L costs 250 + (L - 1) XP.
  * @param {number} totalXp
  * @returns {{level: number, rank: string, xpIntoLevel: number, xpForLevel: number}}
  */
@@ -209,7 +209,7 @@ export function describeLevel(totalXp) {
     while (remaining >= cost) {
         remaining -= cost;
         level++;
-        cost += 50;
+        cost += 1;
     }
     return {
         level,

@@ -10,19 +10,36 @@ import {
     scoreExerciseVolume
 } from '../ascend/js/progression.js';
 
-test('level costs grow by 50 XP per level starting at 250 XP', () => {
+test('level costs grow by one XP per level starting at 250 XP', () => {
     assert.deepEqual(describeLevel(0), { level: 1, rank: 'E', xpIntoLevel: 0, xpForLevel: 250 });
     assert.deepEqual(describeLevel(249), { level: 1, rank: 'E', xpIntoLevel: 249, xpForLevel: 250 });
-    assert.deepEqual(describeLevel(250), { level: 2, rank: 'E', xpIntoLevel: 0, xpForLevel: 300 });
-    assert.deepEqual(describeLevel(28950), { level: 30, rank: 'C', xpIntoLevel: 1400, xpForLevel: 1700 });
+    assert.deepEqual(describeLevel(250), { level: 2, rank: 'E', xpIntoLevel: 0, xpForLevel: 251 });
+    assert.deepEqual(describeLevel(500), { level: 2, rank: 'E', xpIntoLevel: 250, xpForLevel: 251 });
+    assert.deepEqual(describeLevel(501), { level: 3, rank: 'E', xpIntoLevel: 0, xpForLevel: 252 });
 });
 
-test('rank tiers change at levels 10, 20, 35, 50, 70, 100 and 150', () => {
-    const xpToReach = level => 250 * (level - 1) + 25 * (level - 1) * (level - 2);
-    assert.deepEqual(
-        [9, 10, 20, 35, 50, 70, 99, 100, 149, 150].map(level => describeLevel(xpToReach(level)).rank),
-        ['E', 'D', 'C', 'B', 'A', 'S', 'S', 'National', 'National', 'Monarch']
-    );
+test('rank tiers retain their entry levels at the recalibrated XP thresholds', () => {
+    const thresholds = [
+        [2286, 10, 'D'],
+        [4921, 20, 'C'],
+        [9061, 35, 'B'],
+        [13426, 50, 'A'],
+        [19596, 70, 'S'],
+        [29601, 100, 'National'],
+        [48276, 150, 'Monarch']
+    ];
+    thresholds.forEach(([xp, level, rank], index) => {
+        assert.deepEqual(describeLevel(xp), { level, rank, xpIntoLevel: 0, xpForLevel: 249 + level });
+        const previous = describeLevel(xp - 1);
+        assert.equal(previous.level, level - 1);
+        assert.equal(previous.rank, index === 0 ? 'E' : thresholds[index - 1][2]);
+    });
+});
+
+test('historical XP balances map to higher levels, including beyond Monarch', () => {
+    assert.deepEqual(describeLevel(28950), { level: 98, rank: 'S', xpIntoLevel: 44, xpForLevel: 347 });
+    assert.deepEqual(describeLevel(588550), { level: 864, rank: 'Monarch', xpIntoLevel: 847, xpForLevel: 1113 });
+    assert.deepEqual(describeLevel(48675), { level: 151, rank: 'Monarch', xpIntoLevel: 0, xpForLevel: 400 });
 });
 
 test('level description rejects negative or non-numeric XP', () => {

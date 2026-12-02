@@ -198,7 +198,7 @@ test('unresolved day reuse is blocked with an inline recovery instruction', asyn
     });
     view.render();
     await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
-    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Load')[0].click();
+    await findNodes(body, node => node.tagName === 'button' && node.attributes['aria-label'] === 'Load')[0].click();
     assert.equal(loaded, false);
     assert.match(body.textContent, /Restore.*Library/);
 });
@@ -215,7 +215,7 @@ test('day actions directly send layout-only groups to the caller', async t => {
     assert.equal(loaded, undefined);
     assert.equal(findNodes(body, node => node.textContent === 'Review day layout').length, 0);
     assert.equal(saved, undefined);
-    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Load')[0].click();
+    await findNodes(body, node => node.tagName === 'button' && node.attributes['aria-label'] === 'Load')[0].click();
     assert.equal(loaded.groups.length, 1);
     assert.deepEqual(loaded.groups[0].exerciseIds, ['press']);
     assert.deepEqual(Object.keys(loaded.groups[0]).sort(), ['exerciseIds', 'id', 'type']);
@@ -237,7 +237,7 @@ test('failed layout loading keeps the day dialog usable with an inline error and
     const dialogs = findNodes(body, node => node.tagName === 'dialog');
     assert.equal(dialogs.length, 1);
     const review = dialogs[0];
-    const load = findNodes(review, node => node.tagName === 'button' && node.textContent === 'Load')[0];
+    const load = findNodes(review, node => node.tagName === 'button' && node.attributes['aria-label'] === 'Load')[0];
     await load.click();
     assert.equal(review.open, true);
     assert.match(review.textContent, /Finish your active session/);
@@ -253,12 +253,31 @@ test('declining replacement keeps the day open and cancellation closes its only 
     const { body, root, view } = journalFixture(t, { onLoadLayout: () => false });
     view.render();
     await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
-    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Load')[0].click();
+    await findNodes(body, node => node.tagName === 'button' && node.attributes['aria-label'] === 'Load')[0].click();
     const dialogs = findNodes(body, node => node.tagName === 'dialog');
     assert.equal(dialogs.length, 1);
     assert.equal(dialogs[0].open, true);
-    await findNodes(body, node => node.tagName === 'button' && node.textContent === 'Cancel')[0].click();
+    await findNodes(body, node => node.tagName === 'button' && node.attributes['aria-label'] === 'Cancel')[0].click();
     assert.equal(findNodes(body, node => node.tagName === 'dialog').length, 0);
+});
+
+test('session dialog actions use artwork without visible text and retain accessible labels', async t => {
+    const { body, root, view } = journalFixture(t, { onLoadLayout: () => {} });
+    view.render();
+    for (const closingLabel of ['Close dialog', 'Cancel']) {
+        await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
+        for (const [label, icon] of [['Close dialog', 'remove'], ['Load', 'train'], ['Cancel', 'remove']]) {
+            const action = findNodes(body, node => node.tagName === 'button' && node.attributes['aria-label'] === label)[0];
+            assert.equal(action.textContent, '');
+            assert.equal(action.title, label);
+            const image = findNodes(action, node => node.tagName === 'img')[0];
+            assert.ok(image.src.endsWith(`/assets/controls/${icon}.png`));
+            assert.equal(image.alt, '');
+            assert.equal(image.attributes['aria-hidden'], 'true');
+        }
+        await findNodes(body, node => node.tagName === 'button' && node.attributes['aria-label'] === closingLabel)[0].click();
+        assert.equal(findNodes(body, node => node.tagName === 'dialog').length, 0);
+    }
 });
 
 test('day details join valid superset pairs without joining different sessions', async t => {

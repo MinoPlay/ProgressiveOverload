@@ -48,14 +48,16 @@ export function iconButton(icon, label, className, handler) {
 }
 
 /** Open a native modal, restoring focus and removing its DOM on close. */
-export function openDialog(title) {
+export function openDialog(title, closeIcon) {
     const dialog = element('dialog', 'ascend-dialog');
     const heading = element('h2', '', title);
     heading.id = `dialog-${crypto.randomUUID()}`;
     dialog.setAttribute('aria-labelledby', heading.id);
     const close = () => dialog.close();
     const header = element('div', 'dialog-heading');
-    header.append(heading, button('Close', 'training-button', close, 'Close dialog'));
+    header.append(heading, closeIcon ?
+        iconButton(closeIcon, 'Close dialog', 'training-icon', close) :
+        button('Close', 'training-button', close, 'Close dialog'));
     const body = element('div', 'dialog-body');
     dialog.append(header, body);
     dialog.addEventListener('click', event => {

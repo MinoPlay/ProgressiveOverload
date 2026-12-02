@@ -102,19 +102,19 @@ export function createJournalView({
                     actionButtons.forEach(control => { control.disabled = false; });
                 }
             };
-            const action = icon ? iconButton(icon, text, 'journal-action', run) : button(text, 'journal-action', run);
+            const action = iconButton(icon, text, 'journal-action', run);
             action.disabled = !layout;
             actionButtons.push(action);
             actions.append(action);
         }
-        if (onLoadLayout) addAction('Load', onLoadLayout);
+        if (onLoadLayout) addAction('Load', onLoadLayout, 'train');
         if (onSavePlan) addAction('Save as plan', groups => onSavePlan(groups), 'save');
-        actions.append(button('Cancel', 'journal-action', close));
+        actions.append(iconButton('remove', 'Cancel', 'journal-action', close));
         body.append(actions);
     }
 
     function openDay(day) {
-        const { body, close } = openDialog(readableDate(day.date));
+        const { body, close } = openDialog(readableDate(day.date), 'remove');
         body.classList.add('journal-sheet');
         const exerciseById = new Map(getExercises().map(exercise => [exercise.id, exercise]));
         const occurrences = getDayOccurrences(day.workouts);

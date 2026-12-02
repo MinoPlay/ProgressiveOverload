@@ -8,11 +8,13 @@ as a Trusted Web Activity (TWA), so web changes ship via Pages and never need a 
 ## Files (`android/`)
 - Single-module Gradle project (Kotlin DSL) with no Java/Kotlin sources — the launcher is
   `com.google.androidbrowserhelper.trusted.LauncherActivity` (androidbrowserhelper 2.7.4).
-- `build.gradle.kts`: AGP 9.5.0, compile/target SDK 36, minSdk 26, R8 on.
-  `applicationId` = `io.github.minoplay.progressiveoverload` (never change it — it is the app's identity).
-  `versionCode` = `GITHUB_RUN_NUMBER` (1 locally), `versionName` = `1.0.<versionCode>`.
-- `src/main/AndroidManifest.xml`: TWA meta-data (launch URL, colors, splash, portrait) and an
-  `autoVerify` link filter for `https://minoplay.github.io/ProgressiveOverload*`.
+- `build.gradle.kts`: AGP 9.5.0, compile/target SDK 36, minSdk 26, R8 on. The `overload` flavor keeps
+  `applicationId` = `io.github.minoplay.progressiveoverload` (never change it — it is the main app's identity);
+  `ascend` uses `io.github.minoplay.progressiveoverload.ascend`. `versionCode` = `GITHUB_RUN_NUMBER`
+  (1 locally), `versionName` = `1.0.<versionCode>`.
+- `src/main/AndroidManifest.xml`: shared TWA metadata (colors, splash, portrait).
+  `src/overload/AndroidManifest.xml` and `src/ascend/AndroidManifest.xml` scope verified links to each app.
+  Ascend resources override the app name, launch URL, provider authority, colors, icon, and splash.
 - Keep `ManageDataLauncherActivity` declared with `MANAGE_SPACE_URL` pointing to the launch URL.
   androidbrowserhelper toggles this component on every launch, even without a site-settings shortcut;
   omitting it crashes the app before Chrome opens.
@@ -25,10 +27,14 @@ as a Trusted Web Activity (TWA), so web changes ship via Pages and never need a 
 
 ## Build & release (`.github/workflows/android.yml`)
 - Triggers: push to `main` touching `android/**` or the workflow; `workflow_dispatch`.
-- Temurin 17 → keystore secret decoded to `$RUNNER_TEMP` → `./gradlew assembleRelease` →
-  GitHub Release `android-v<run>` with asset `ProgressiveOverload.apk`, marked latest.
+- Temurin 17 → keystore secret decoded to `$RUNNER_TEMP` → build `assembleOverloadRelease` and
+  `assembleAscendRelease` → publish main APK to GitHub Release `android-v<run>` as
+  `ProgressiveOverload.apk` and mark it latest; publish Ascend APK to a separate versioned
+  `android-ascend-v<run>` release as `Ascend.apk` without changing the repo-wide latest release.
 - Stable link to the newest APK:
   `https://github.com/MinoPlay/ProgressiveOverload/releases/latest/download/ProgressiveOverload.apk`
+- Ascend download: choose a versioned `android-ascend-v<run>` release from
+  `https://github.com/MinoPlay/ProgressiveOverload/releases`; its asset is `Ascend.apk`.
 - Repo secrets: `ANDROID_KEYSTORE_BASE64` (base64 of the `.p12`), `ANDROID_KEYSTORE_PASSWORD`
   (store and key password).
 
@@ -43,8 +49,8 @@ as a Trusted Web Activity (TWA), so web changes ship via Pages and never need a 
   (updates only install over an APK signed with the same key). Data lives in Chrome/Supabase, not the app.
 
 ## Digital Asset Links (fullscreen)
-- Chrome hides the URL bar only when the origin vouches for the app at
-  `https://minoplay.github.io/.well-known/assetlinks.json` (package + SHA-256 above).
+- Chrome hides the URL bar only when the origin vouches for each package at
+  `https://minoplay.github.io/.well-known/assetlinks.json` (both package IDs use the SHA-256 above).
 - The origin root is outside this repo's Pages path → served by the user-site repo
   `MinoPlay/minoplay.github.io` (with `.nojekyll`, so `.well-known/` is published). Don't delete it.
 - App side: `asset_statements` in `strings.xml`.

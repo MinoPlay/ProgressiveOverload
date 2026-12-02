@@ -1,5 +1,5 @@
-# Builds the Android app (a Trusted Web Activity in android/) and publishes the signed APK
-# as a GitHub Release. See .github/features/android-app.md.
+# Builds the Android apps (Trusted Web Activities in android/) and publishes signed APKs.
+# See .github/features/android-app.md.
 name: Build Android APK
 
 on:
@@ -28,7 +28,7 @@ jobs:
                   distribution: temurin
                   java-version: 17
 
-            - name: Build signed APK
+            - name: Build signed APKs
               working-directory: android
               env:
                   ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -40,10 +40,11 @@ jobs:
                   fi
                   export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.p12"
                   echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_PATH"
-                  ./gradlew assembleRelease --no-daemon
-                  cp build/outputs/apk/release/ProgressiveOverload-release.apk "$RUNNER_TEMP/ProgressiveOverload.apk"
+                  ./gradlew assembleOverloadRelease assembleAscendRelease --no-daemon
+                  cp build/outputs/apk/overload/release/ProgressiveOverload-overload-release.apk "$RUNNER_TEMP/ProgressiveOverload.apk"
+                  cp build/outputs/apk/ascend/release/ProgressiveOverload-ascend-release.apk "$RUNNER_TEMP/Ascend.apk"
 
-            - name: Publish GitHub Release
+            - name: Publish Progressive Overload GitHub Release
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
@@ -51,3 +52,13 @@ jobs:
                       --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
                       --title "Android app 1.0.$GITHUB_RUN_NUMBER" \
                       --notes 'On your Android phone, download ProgressiveOverload.apk below and open it to install or update.'
+
+            - name: Publish Ascend GitHub Release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh release create "android-ascend-v$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/Ascend.apk" \
+                      --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+                      --latest=false \
+                      --title "Ascend Android app 1.0.$GITHUB_RUN_NUMBER" \
+                      --notes 'On your Android phone, download Ascend.apk below and open it to install or update. This release does not change the main app’s latest release.'

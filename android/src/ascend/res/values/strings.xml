@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ascend</string>
+    <string name="launcher_name">Ascend</string>
+    <string name="launch_url" translatable="false">https://minoplay.github.io/ProgressiveOverload/ascend/index.html</string>
+    <string name="provider_authority" translatable="false">io.github.minoplay.progressiveoverload.ascend.fileprovider</string>
+</resources>

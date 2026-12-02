@@ -17,6 +17,18 @@ android {
         versionName = "1.0.$versionCode"
     }
 
+    flavorDimensions += "app"
+
+    productFlavors {
+        create("overload") {
+            dimension = "app"
+        }
+        create("ascend") {
+            dimension = "app"
+            applicationId = "io.github.minoplay.progressiveoverload.ascend"
+        }
+    }
+
     signingConfigs {
         create("release") {
             storeFile = System.getenv("ANDROID_KEYSTORE_PATH")?.let { file(it) }

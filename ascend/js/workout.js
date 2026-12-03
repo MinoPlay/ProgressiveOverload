@@ -310,21 +310,20 @@ export function createTrainingView({
             review.append(button('Review history', 'training-button', onReviewHistory));
             root.append(review);
         }
+        plannerActions.classList.add('planner-bottom-actions');
         if (isEditing) {
-            root.append(plannerActions);
-            const editActions = element('div', 'session-edit-actions');
-            editActions.append(action('Apply changes', async () => {
+            plannerActions.append(artAction('save', 'Apply changes', async () => {
                 layoutEditSubmitted = true;
                 await controller.editLayout(groups);
                 editingSession = false;
                 layoutEditSubmitted = false;
-            }, null, 'button button-primary'));
-            editActions.append(action('Cancel', () => {
+            }, 'training-primary-art'));
+            plannerActions.append(artAction('remove', 'Cancel', () => {
                 editingSession = false;
                 layoutEditSubmitted = false;
                 groups = [];
-            }, null, 'training-secondary'));
-            root.append(editActions);
+            }));
+            root.append(plannerActions);
             return;
         }
 
@@ -340,7 +339,6 @@ export function createTrainingView({
             assertLayoutLoadAllowed(controller);
             if (window.confirm('Clear the exercises in your unstarted plan?')) groups = [];
         }));
-        plannerActions.classList.add('planner-bottom-actions');
         root.append(plannerActions);
     }
 

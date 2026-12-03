@@ -249,10 +249,9 @@ export function createTrainingView({
             description.append(header);
             group.exerciseIds.forEach((id, exerciseIndex) => {
                 if (exerciseIndex > 0) {
-                    const connector = element('div', 'planner-connector');
-                    connector.setAttribute('aria-hidden', 'true');
-                    connector.append(controlArt('link'));
-                    description.append(connector);
+                    description.append(artAction('link', 'Unlink superset', () => {
+                        groups = unlinkGroup(groups, index, crypto.randomUUID());
+                    }, 'planner-connector'));
                 }
                 const exercise = exerciseCatalog.get(id);
                 const exerciseRow = element('div', 'planner-exercise');
@@ -293,19 +292,15 @@ export function createTrainingView({
             });
             down.disabled ||= index === groups.length - 1;
             controls.append(up, down);
-            if (group.type === 'superset') {
-                controls.append(artAction('link', 'Unlink superset', () => {
-                    groups = unlinkGroup(groups, index, crypto.randomUUID());
-                }, 'training-icon is-linked'));
-            } else if (groups[index + 1]?.type === 'single') {
-                controls.append(artAction('link', 'Link with next exercise', () => {
-                    groups = linkGroups(groups, index);
-                }));
-            }
             controls.append(artAction('remove', 'Remove group', () => groups.splice(index, 1)));
             header.append(controls);
             row.append(description);
             list.append(row);
+            if (group.type === 'single' && groups[index + 1]?.type === 'single') {
+                list.append(artAction('link', 'Link with next exercise', () => {
+                    groups = linkGroups(groups, index);
+                }, 'planner-connector is-unlinked'));
+            }
         });
         if (!groups.length) list.append(element('p', 'empty-note', 'Add exercises to start.'));
         root.append(list);

@@ -509,8 +509,10 @@ button.art-button.planner-replace {
 .planner-spark-area { fill: var(--lilac); opacity: .2; }
 .planner-sparkline polyline { fill: none; stroke: var(--lilac); stroke-width: 2; stroke-linejoin: round; }
 .planner-progression .progression-caption { margin-top: 2px; }
-.planner-connector { display: grid; place-items: center; margin: -14px 0; z-index: 1; }
+button.art-button.planner-connector { justify-self: center; margin: -14px 0; z-index: 1; }
+.planner-list > button.art-button.planner-connector { margin: -18px 0; }
 .planner-connector .control-art { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); }
+button.art-button.planner-connector.is-unlinked:not(:disabled) { opacity: .38; filter: grayscale(1); }
 @media (min-width: 480px) {
     .planner-exercise { grid-template-columns: 76px minmax(0, 1fr) minmax(110px, 40%); }
     .planner-media { grid-row: auto; }
@@ -812,21 +814,6 @@ button.art-button:not(:disabled):hover { border-color: var(--lilac); }
 button.art-button.library-danger:not(:disabled):hover { border-color: var(--danger); }
 button.art-button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 button.art-button:disabled { opacity: .38; filter: grayscale(1); cursor: not-allowed; }
-button.art-button.is-linked { border-color: var(--cyan); }
-button.art-button.is-linked::after {
-    content: '−';
-    position: absolute;
-    right: -5px;
-    bottom: -5px;
-    display: grid;
-    width: 16px;
-    height: 16px;
-    place-items: center;
-    border-radius: 50%;
-    background: var(--cyan);
-    color: var(--night);
-    font: 700 13px/1 Consolas, monospace;
-}
 
 .auth-view {
     display: grid;

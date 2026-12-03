@@ -467,8 +467,15 @@ test('planner groups put layout controls in the header and replacement on each e
     assert.equal(controls('Move group down')[1].disabled, true);
     await controls('Move group down')[0].click();
     assert.deepEqual(controller.plannerDraft.map(group => group.id), ['single', 'pair']);
+    const connectors = () => find(root, node => node.className?.includes('planner-connector'))
+        .map(node => [node.attributes['aria-label'], node.className.includes('is-unlinked')]);
+    assert.deepEqual(connectors(), [['Unlink superset', false]]);
     await controls('Unlink superset')[0].click();
     assert.deepEqual(controller.plannerDraft.map(group => group.exerciseIds), [['curl'], ['press'], ['pull']]);
+    assert.deepEqual(connectors(), [['Link with next exercise', true], ['Link with next exercise', true]]);
+    await controls('Link with next exercise')[1].click();
+    assert.deepEqual(controller.plannerDraft.map(group => group.exerciseIds), [['curl'], ['press', 'pull']]);
+    await controls('Unlink superset')[0].click();
     await controls('Remove group')[0].click();
     assert.deepEqual(controller.plannerDraft.map(group => group.exerciseIds), [['press'], ['pull']]);
     const resumed = createSessionController(options);

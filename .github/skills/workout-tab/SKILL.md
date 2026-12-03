@@ -34,7 +34,7 @@ Think of `workout.html` as a small, self-contained app:
   reading the DOM, and restoration writes back into the DOM.
 - **It has no access to `Storage`, `js/app.js`, or any module.** The only
   external script it loads is Lucide (icons). Everything it needs (the exercise
-  list, templates, prior workouts) is pushed in from the parent over the `po-*`
+  list and prior workouts) is pushed in from the parent over the `po-*`
   postMessage protocol, and the only way it saves is by posting a message back.
 - **It runs in two modes.** `EMBED_MODE = window.self !== window.top`. Embedded
   (the real app) wires up the bridge and real save path; opened standalone it's

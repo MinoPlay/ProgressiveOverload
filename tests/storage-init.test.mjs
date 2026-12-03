@@ -12,8 +12,7 @@ test('companion initialization does not migrate shared legacy workout sequences'
         initializeUser: SupabaseAPI.initializeUser,
         loadExercises: Storage.loadExercises,
         loadCurrentMonthWorkouts: Storage.loadCurrentMonthWorkouts,
-        migrateSequenceNumbers: Storage.migrateSequenceNumbers,
-        loadSessionTemplates: Storage.loadSessionTemplates
+        migrateSequenceNumbers: Storage.migrateSequenceNumbers
     };
     let migrations = 0;
 
@@ -21,13 +20,11 @@ test('companion initialization does not migrate shared legacy workout sequences'
     Storage.loadExercises = async () => {};
     Storage.loadCurrentMonthWorkouts = async () => {};
     Storage.migrateSequenceNumbers = async () => { migrations += 1; };
-    Storage.loadSessionTemplates = async () => {};
     t.after(() => {
         SupabaseAPI.initializeUser = originals.initializeUser;
         Storage.loadExercises = originals.loadExercises;
         Storage.loadCurrentMonthWorkouts = originals.loadCurrentMonthWorkouts;
         Storage.migrateSequenceNumbers = originals.migrateSequenceNumbers;
-        Storage.loadSessionTemplates = originals.loadSessionTemplates;
     });
 
     await Storage.initialize({ migrateSequences: false });

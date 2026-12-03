@@ -1,11 +1,11 @@
 # Feature: Workout Logger
 
 ## Purpose
-The primary UI for recording workout sets. `workout.html` is embedded as a full-height `<iframe>` inside `index.html`'s `workoutSection`. It has two tabs: **Plan** (build a session) and **Log** (quick single-set form, legacy).
+The primary UI for recording workout sets. `workout.html` is embedded as a full-height `<iframe>` inside `index.html`'s `workoutSection`. Plan builds an ad hoc session, Execute guides logging, and Add opens the exercise picker. Saved templates have been retired.
 
 ## Key Files
-- `workout.html` — standalone page; runs `js/workouts.js` directly
-- `js/workouts.js` — `Workouts` singleton; owns all planner logic
+- `workout.html` — live planner UI, inline JavaScript, draft persistence, and parent bridge
+- `js/workouts.js` — legacy `Workouts` singleton, still initialized by the parent app; not the live iframe UI
 
 ## Data Model
 
@@ -64,15 +64,14 @@ The primary UI for recording workout sets. `workout.html` is embedded as a full-
 | `initializePlanner()` | Restore `plannedSession` from `localStorage` or start fresh |
 | `renderPlannedSession()` | Re-render all exercise cards in `#plannedSessionList` |
 | `handlePlannedSubmit()` | Validate and call `Storage.addWorkoutsBatch`, then post `po-workouts-saved` to parent |
-| `loadTemplateIntoPlanner(id)` | Replace current session rows with a template's exercises |
-| `handleSaveAsTemplate()` | Open modal → `Templates.saveTemplate()` from current planner rows |
 | `openPlannerExercisePicker(ctx)` | Open exercise picker modal; `ctx.mode` is `'add'` or `'replace'` |
 | `normalizePlannedRow(row, index)` | Ensure a row has all required fields with defaults |
 
 ## Integration Points
-- **IframeBridge** — parent sends `po-exercises`, `po-templates`, `po-workouts` on load; workout.html sends `po-save-workouts` on submit
+- **IframeBridge** — parent sends `po-exercises`, `po-workouts` on load; workout.html sends `po-save-workouts` on submit
 - **Storage** — `addWorkoutsBatch()` is the only write path from this feature
-- **Templates** — planner loads templates via `Storage.getSessionTemplates()`
+- **History Load** — `po-load-session` replaces the board using `_buildSessionRows`, `_resolveSessionSets`, and `renderSessionExercises`; exercise order, superset pairs, and previous-set prefill are retained.
+- **Draft restoration** — `applySavedDesign1State()` and `applyCardState()` preserve edited values, completion state, bodyweight, and links, including drafts created before template retirement.
 - **Events dispatched** — `workoutsUpdated` (via parent after save)
 
 ## Rules & Constraints

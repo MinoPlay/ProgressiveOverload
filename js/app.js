@@ -7,7 +7,6 @@ import { Workouts } from './workouts.js';
 import { Charts } from './charts.js';
 import { History } from './history.js';
 import { Rankings } from './rankings.js';
-import { Templates } from './templates.js';
 import {
     CONFIG,
     isSupabaseConfigured
@@ -171,7 +170,6 @@ const App = {
             // Give iframes a moment to set up their message listeners, then broadcast data
             setTimeout(() => {
                 IframeBridge.broadcastExercises();
-                IframeBridge.broadcastTemplates();
                 IframeBridge.broadcastWorkouts();
                 IframeBridge.broadcastWeekWorkouts();
                 IframeBridge.broadcastHistoryWorkouts();
@@ -181,7 +179,6 @@ const App = {
             // Initialize always-needed modules
             Exercises.init();
             Workouts.init();
-            Templates.init();
             // Initialize whichever tab is currently active (History/Statistics are lazy)
             this.initActiveTab?.();
 
@@ -421,8 +418,8 @@ function escapeHtml(str) {
 
 /**
  * Iframe Bridge
- * Sends exercise data and templates from parent Storage to embedded iframes via postMessage.
- * Listens for iframe requests and forwards exercisesUpdated / templatesUpdated events.
+ * Sends exercises and workouts from parent Storage to embedded iframes via postMessage.
+ * Listens for iframe requests and forwards exercisesUpdated events.
  * Also relays sessionLoadRequested (History "Load") to the Workout board as po-load-session.
  */
 const IframeBridge = {
@@ -446,7 +443,6 @@ const IframeBridge = {
 
         // Forward parent events to iframes
         window.addEventListener('exercisesUpdated', () => this.broadcastExercises());
-        window.addEventListener('templatesUpdated', () => this.broadcastTemplates());
         window.addEventListener('sessionLoadRequested', (e) => this.loadSession(e.detail.rows));
         window.addEventListener('workoutsUpdated', () => {
             // The file-backed stats summary is regenerated asynchronously after
@@ -460,11 +456,10 @@ const IframeBridge = {
         console.log('Iframe bridge initialized');
     },
 
-    /** Send exercises + templates + workouts to a single iframe */
+    /** Send exercises + workouts to a single iframe */
     sendAllData(frame) {
         try {
             this.sendExercises(frame);
-            this.sendTemplates(frame);
             this.sendWorkouts(frame);
             this.sendWeekWorkouts(frame);
         } catch (err) {
@@ -476,11 +471,6 @@ const IframeBridge = {
         const exercises = Storage.getExercises();
         console.log(`[IframeBridge] Sending ${exercises.length} exercises to iframe`);
         frame.contentWindow?.postMessage({ type: 'po-exercises', exercises }, '*');
-    },
-
-    sendTemplates(frame) {
-        const templates = Storage.sessionTemplates || [];
-        frame.contentWindow?.postMessage({ type: 'po-templates', templates }, '*');
     },
 
     sendWorkouts(frame) {
@@ -571,11 +561,6 @@ const IframeBridge = {
         this.frames.forEach(f => this.sendExercises(f));
     },
 
-    /** Broadcast templates to every iframe */
-    broadcastTemplates() {
-        this.frames.forEach(f => this.sendTemplates(f));
-    },
-
     /** Broadcast workouts to every iframe */
     broadcastWorkouts() {
         this.frames.forEach(f => this.sendWorkouts(f));
@@ -593,7 +578,7 @@ const IframeBridge = {
 
     /**
      * Open the Workout tab and replace its board with the given exercises/supersets.
-     * @param {array} rows - Template-format rows ({ type: 'single' | 'superset', ... }) in board order
+     * @param {array} rows - Session rows ({ type: 'single' | 'superset', ... }) in board order
      */
     loadSession(rows) {
         App.switchSection('workout');
@@ -622,9 +607,6 @@ const IframeBridge = {
         switch (msg.type) {
             case 'po-request-exercises':
                 this._sendFresh(() => this.sendExercises(sourceFrame));
-                break;
-            case 'po-request-templates':
-                this._sendFresh(() => this.sendTemplates(sourceFrame));
                 break;
             case 'po-request-workouts':
                 this._sendFresh(() => this.sendWorkouts(sourceFrame));

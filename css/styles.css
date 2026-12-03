@@ -357,12 +357,6 @@
     background: linear-gradient(135deg, #1e2a66 0%, #331852 100%);
 }
 
-/* Template cards */
-[data-theme="dark"] .template-card {
-    background: var(--surface-tier-1-bg);
-    border-color: var(--border-color);
-}
-
 /* Workout stat badges in history */
 [data-theme="dark"] .workout-stat {
     background: var(--surface-tier-2-bg);
@@ -871,12 +865,6 @@ html {
 }
 [data-theme="green"] .equipment-group-header:hover {
     background: linear-gradient(135deg, #00c853 0%, #007a28 100%);
-}
-
-/* Template cards */
-[data-theme="green"] .template-card {
-    background: var(--surface-tier-1-bg);
-    border-color: var(--border-color);
 }
 
 /* Workout stat badges / count pill */

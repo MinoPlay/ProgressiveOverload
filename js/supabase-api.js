@@ -7,8 +7,6 @@ import {
     ascendSessionFromSnapshot,
     exerciseFromRow,
     exerciseToRow,
-    templateFromRow,
-    templateToRow,
     workoutFromRow,
     workoutToRow
 } from './supabase-records.js';
@@ -114,6 +112,23 @@ export const SupabaseAPI = {
         });
         if (error) this._throw(error);
         return { workout: workoutFromRow(data.workout), revision: data.revision };
+    },
+
+    /**
+     * Undo one saved set, acknowledging retries with the same operation ID.
+     * @param {object} request
+     * @returns {Promise<object>}
+     */
+    async undoAscendSet(request) {
+        const client = await getSupabaseClient();
+        const { data, error } = await client.rpc('ascend_undo_set', {
+            p_session_id: request.sessionId,
+            p_workout_id: request.workoutId,
+            p_request_id: request.requestId,
+            p_revision: request.revision
+        });
+        if (error) this._throw(error);
+        return ascendSessionFromSnapshot(data);
     },
 
     async _transitionAscendSession(functionName, sessionId, revision) {
@@ -371,36 +386,6 @@ export const SupabaseAPI = {
 
     _dateString(date) {
         return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    },
-
-    async getSessionTemplates() {
-        const userId = SupabaseAuth.getUserId();
-        const rows = await this._selectAll(
-            'session_templates',
-            '*',
-            query => query.eq('user_id', userId),
-            ['name', 'id']
-        );
-        return { templates: rows.map(templateFromRow) };
-    },
-
-    /**
-     * Insert or update the given session templates only.
-     * @param {array} templates
-     * @returns {Promise<void>}
-     */
-    async upsertSessionTemplates(templates) {
-        const userId = SupabaseAuth.getUserId();
-        await this._upsertBatches('session_templates', templates.map(template => templateToRow(template, userId)));
-    },
-
-    /**
-     * Delete session templates by id.
-     * @param {array} ids
-     * @returns {Promise<void>}
-     */
-    async deleteSessionTemplates(ids) {
-        await this._deleteIds('session_templates', SupabaseAuth.getUserId(), ids);
     },
 
     async getStatsSummary() {

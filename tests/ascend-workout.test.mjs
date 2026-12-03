@@ -28,6 +28,7 @@ class Node {
     remove() { this.parent.children = this.parent.children.filter(node => node !== this); }
     showModal() { this.open = true; }
     close() { this.open = false; this.listeners.close?.(); }
+    focus() { globalThis.document.activeElement = this; }
     async click() { if (!this.disabled) await this.listeners.click?.(); }
 }
 
@@ -90,6 +91,133 @@ async function fixture(t, {
     return { body, root, view, controller, journal, options, controls };
 }
 
+test('set rows hide only after acknowledgement, retain other edits and restore through one-step Undo', async t => {
+    let acknowledge;
+    const response = new Promise(resolve => { acknowledge = resolve; });
+    const plannedLayout = [...layout, { id: 'two', type: 'single', exerciseIds: ['pull'] }];
+    const snapshot = {
+        session: { id: 'active', status: 'active', date: '2026-12-01', revision: 1, layout: plannedLayout },
+        goals: [{ exerciseId: 'press', goalVolume: 1200 }, { exerciseId: 'pull', goalVolume: null }], workouts: []
+    };
+    const { root, view, controller, controls } = await fixture(t, {
+        plannedLayout,
+        catalog: [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }],
+        rerenderOnChange: true,
+        trainingOptions: { getHistoryWorkouts: () => [
+            { id: 'old-1', exerciseId: 'press', sessionId: 'old', date: '2026-11-29', sequence: 1, reps: 8, weight: 50 },
+            { id: 'old-2', exerciseId: 'press', sessionId: 'old', date: '2026-11-29', sequence: 2, reps: 6, weight: 55 }
+        ] },
+        storage: {
+            async logAscendSet(request) {
+                await response;
+                snapshot.workouts.push({
+                    id: request.requestId, exerciseId: request.exerciseId, reps: request.reps, weight: request.weight
+                });
+                snapshot.session.revision++;
+            },
+            async getAscendSession() { return structuredClone(snapshot); },
+            async undoAscendSet() {
+                snapshot.workouts.pop();
+                snapshot.session.revision++;
+                return structuredClone(snapshot);
+            }
+        }
+    });
+    controller.snapshot = structuredClone(snapshot);
+    view.render();
+    const rowNodes = () => find(root, node => node.className === 'training-set-row');
+    assert.equal(rowNodes().length, 3);
+    assert.deepEqual(find(root, node => node.tagName === 'input').map(input => input.value), ['8', '50', '6', '55', '', '']);
+    const rows = controller.getRows('press');
+    await controller.saveRow('press', rows[1].id, { reps: '7' });
+    view.render();
+    const saving = controls('Complete Press set 1')[0].click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(rowNodes().length, 3);
+    assert.equal(controls('Complete Press set 1')[0].disabled, true);
+    acknowledge();
+    await saving;
+    assert.equal(rowNodes().length, 2);
+    assert.equal(controller.getRows('press')[1].reps, '7');
+    assert.equal(controls('Undo last set').length, 1);
+    await controls('Next exercise')[0].click();
+    assert.equal(controls('Complete Pull-ups set 1').length, 1);
+    await controls('Undo last set')[0].click();
+    assert.equal(rowNodes().length, 3);
+    assert.equal(controls('Undo last set').length, 0);
+    assert.equal(snapshot.workouts.length, 0);
+    assert.equal(controller.getRows('press')[0].reps, '8');
+    assert.equal(controls('Complete Press set 1').length, 1);
+    assert.equal(controls('Complete Pull-ups set 1').length, 0);
+});
+
+test('Complete waits for both superset exercises, Add set reopens entry and the final group opens review', async t => {
+    const pair = [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }];
+    const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }];
+    const snapshot = {
+        session: { id: 'active', status: 'active', date: '2026-12-01', revision: 1, layout: pair },
+        goals: [{ exerciseId: 'press', goalVolume: null }, { exerciseId: 'pull', goalVolume: null }],
+        workouts: []
+    };
+    const { view, controller, controls } = await fixture(t, {
+        plannedLayout: pair, catalog,
+        storage: {
+            async reviewAscendSession() { return { ...snapshot, session: { ...snapshot.session, status: 'review' } }; }
+        }
+    });
+    controller.snapshot = snapshot;
+    view.render();
+    assert.equal(controls('Complete superset').length, 0);
+    for (const id of ['press', 'pull']) {
+        controller.getRows(id).forEach((row, index) => {
+            row.workoutId = `${id}-${index}`;
+            snapshot.workouts.push({ id: row.workoutId, exerciseId: id, reps: 8, weight: id === 'pull' ? null : 50 });
+        });
+        view.render();
+        if (id === 'press') assert.equal(controls('Complete superset').length, 0);
+    }
+    assert.equal(controls('Complete superset').length, 1);
+    await controls('Add Press set')[0].click();
+    assert.equal(controls('Complete superset').length, 0);
+    const extra = controller.getRows('press').at(-1);
+    extra.workoutId = 'extra';
+    snapshot.workouts.push({ id: 'extra', exerciseId: 'press', reps: 8, weight: 50 });
+    view.render();
+    await controls('Complete superset')[0].click();
+    assert.equal(controller.snapshot.session.status, 'review');
+});
+
+test('invalid input stays editable and a weighted zero is accepted without creating an invalid pending request', async t => {
+    const snapshot = {
+        session: { id: 'active', status: 'active', date: '2026-12-01', revision: 1, layout },
+        goals: [{ exerciseId: 'press', goalVolume: null }], workouts: []
+    };
+    const { root, view, controller, controls } = await fixture(t, {
+        storage: {
+            async logAscendSet(request) {
+                snapshot.workouts.push({ id: request.requestId, exerciseId: 'press', reps: request.reps, weight: request.weight });
+            },
+            async getAscendSession() { return structuredClone(snapshot); }
+        }
+    });
+    controller.snapshot = snapshot;
+    view.render();
+    await controls('Complete Press set 1')[0].click();
+    assert.match(root.textContent, /Enter reps and weight/);
+    assert.ok(!controller.pending);
+    const row = controller.getRows('press')[0];
+    await controller.saveRow('press', row.id, { reps: '1.5', weight: '0' });
+    view.render();
+    await controls('Complete Press set 1')[0].click();
+    assert.ok(!controller.pending);
+    assert.equal(snapshot.workouts.length, 0);
+    await controller.saveRow('press', row.id, { reps: '8' });
+    view.render();
+    await controls('Complete Press set 1')[0].click();
+    assert.equal(snapshot.workouts[0].weight, 0);
+    assert.equal(find(root, node => node.className === 'training-set-row').length, 2);
+});
+
 test('weekly balance starts expanded and remembers collapse and expansion across views and rerenders', async t => {
     const { root, view, controls, controller } = await fixture(t);
     const toggle = controls('This week · muscle balance')[0];
@@ -151,7 +279,7 @@ test('weekly preference write failure is reported without blocking the disclosur
     assert.equal(notifications[0][1], true);
 });
 
-test('unstarted planner actions share one bottom group and only that planner loses Save as plan', async t => {
+test('planner actions share one bottom group and saved-plan actions are absent throughout Train', async t => {
     let ready = false;
     const { root, view, controller, controls } = await fixture(t, {
         trainingOptions: { isReadyToStart: () => ready }
@@ -173,10 +301,10 @@ test('unstarted planner actions share one bottom group and only that planner los
         goals: [], workouts: []
     };
     view.render();
-    assert.equal(controls('Save as plan').length, 1);
+    assert.equal(controls('Save as plan').length, 0);
     await controls('Replace session layout')[0].click();
-    assert.equal(controls('Save as plan').length, 1);
-    assert.equal(controls('Save session layout').length, 1);
+    assert.equal(controls('Save as plan').length, 0);
+    assert.equal(controls('Apply changes').length, 1);
 });
 
 test('Start resolves the current local date at click time, not when the planner opened', async t => {
@@ -234,7 +362,7 @@ test('Clear cannot discard an active/review session or bypass pending-operation 
     }
 });
 
-test('supersets keep separate exercise rows with visible daily volume progression in the planner and session', async t => {
+test('supersets keep planner progression but active training shows compact headers without progression charts', async t => {
     const plannedLayout = [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }];
     const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', muscle: 'back', requiresWeight: false }];
     const history = [
@@ -272,15 +400,15 @@ test('supersets keep separate exercise rows with visible daily volume progressio
     view.render();
     const panels = find(root, node => node.className === 'training-panel');
     assert.equal(panels.length, 2);
-    assert.equal(find(root, node => node.className === 'exercise-progression').length, 2);
-    const bars = find(panels[0], node => node.className?.includes('volume-trend-bar'));
-    assert.deepEqual(bars.map(bar => bar.attributes['aria-label']), [
-        '2026-11-27: 200 kg·reps', '2026-11-28: 500 kg·reps'
-    ]);
-    assert.match(panels[0].textContent, /2026-11-28.*500 kg·reps/);
-    assert.match(panels[1].textContent, /2026-11-28.*12 reps/);
-    await bars[0].click();
-    assert.match(panels[0].textContent, /2026-11-27.*200 kg·reps/);
+    assert.equal(find(root, node => node.className === 'exercise-progression').length, 0);
+    assert.equal(find(root, node => node.className?.includes('volume-trend-bar')).length, 0);
+    for (const panel of panels) {
+        const header = find(panel, node => node.className === 'training-panel-header')[0];
+        assert.ok(find(header, node => node.tagName === 'h2').length);
+        assert.equal(find(header, node => node.attributes.role === 'progressbar').length, 1);
+    }
+    assert.equal(find(panels[0], node => node.tagName === 'input').length, 6);
+    assert.equal(find(panels[1], node => node.tagName === 'input').length, 3);
 });
 
 test('exercise progression distinguishes loading, failed history with retry, and no prior training', async t => {
@@ -366,7 +494,7 @@ test('active and review layout editing use the replacement artwork without chang
         assert.match(edit.children[0].src, /\/controls\/swap\.png$/);
         await edit.click();
         assert.equal(find(root, node => node.className === 'planner-exercise-title').length, 1);
-        assert.equal(controls('Save session layout').length, 1);
+        assert.equal(controls('Apply changes').length, 1);
         await controls('Cancel')[0].click();
         assert.equal(controller.snapshot.session.status, status);
     }

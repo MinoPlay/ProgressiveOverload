@@ -64,7 +64,7 @@ export function groupTrainingWeeks(workouts) {
  */
 export function createJournalView({
     root, getExercises, getWorkouts, getStatus, getError,
-    onLoadLayout, onSavePlan, onRetry
+    onLoadLayout, onRetry
 }) {
     function showFailure(error, target) {
         const message = error instanceof Error ? error.message : String(error);
@@ -108,7 +108,6 @@ export function createJournalView({
             actions.append(action);
         }
         if (onLoadLayout) addAction('Load', onLoadLayout, 'train');
-        if (onSavePlan) addAction('Save as plan', groups => onSavePlan(groups), 'save');
         actions.append(iconButton('remove', 'Cancel', 'journal-action', close));
         body.append(actions);
     }
@@ -149,7 +148,7 @@ export function createJournalView({
                 body.append(occurrenceCard(occurrence, false));
             }
         });
-        if (onLoadLayout || onSavePlan) {
+        if (onLoadLayout) {
             appendDayActions(day, body, close);
         }
     }

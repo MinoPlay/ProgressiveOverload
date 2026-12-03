@@ -9,7 +9,6 @@ export const Storage = {
     // In-memory cache
     exercises: [],
     currentMonthWorkouts: [],
-    sessionTemplates: [],
     _refreshPromise: null,
     _pendingWrites: 0,
 
@@ -23,7 +22,6 @@ export const Storage = {
         await this.loadExercises();
         await this.loadCurrentMonthWorkouts();
         if (migrateSequences) await this.migrateSequenceNumbers();
-        await this.loadSessionTemplates();
     },
 
     /**
@@ -68,6 +66,15 @@ export const Storage = {
      */
     async logAscendSet(request) {
         return SupabaseAPI.logAscendSet(request);
+    },
+
+    /**
+     * Undo the latest saved set in an active Ascend session.
+     * @param {object} request
+     * @returns {Promise<object>}
+     */
+    async undoAscendSet(request) {
+        return SupabaseAPI.undoAscendSet(request);
     },
 
     /**
@@ -146,7 +153,7 @@ export const Storage = {
     },
 
     /**
-     * Reload exercises, current month workouts and templates; concurrent calls share one fetch.
+     * Reload exercises and current month workouts; concurrent calls share one fetch.
      * Fires the matching *Updated events only for data that actually changed.
      * @returns {Promise<void>}
      */
@@ -155,18 +162,15 @@ export const Storage = {
             this._refreshPromise = (async () => {
                 const before = {
                     exercisesUpdated: JSON.stringify(this.exercises),
-                    workoutsUpdated: JSON.stringify(this.currentMonthWorkouts),
-                    templatesUpdated: JSON.stringify(this.sessionTemplates)
+                    workoutsUpdated: JSON.stringify(this.currentMonthWorkouts)
                 };
                 await Promise.all([
                     this.loadExercises(),
-                    this.loadCurrentMonthWorkouts(),
-                    this.loadSessionTemplates()
+                    this.loadCurrentMonthWorkouts()
                 ]);
                 const after = {
                     exercisesUpdated: JSON.stringify(this.exercises),
-                    workoutsUpdated: JSON.stringify(this.currentMonthWorkouts),
-                    templatesUpdated: JSON.stringify(this.sessionTemplates)
+                    workoutsUpdated: JSON.stringify(this.currentMonthWorkouts)
                 };
                 Object.keys(before)
                     .filter(eventName => before[eventName] !== after[eventName])
@@ -213,17 +217,6 @@ export const Storage = {
     async _persistWorkouts(changed = [], removedIds = []) {
         if (removedIds.length) await SupabaseAPI.deleteWorkouts(removedIds);
         if (changed.length) await SupabaseAPI.upsertWorkouts(changed);
-    },
-
-    /**
-     * Persist session template changes.
-     * @param {array} changed - Templates to insert/update
-     * @param {array} removedIds - Template IDs to delete
-     * @returns {Promise<void>}
-     */
-    async _persistSessionTemplates(changed = [], removedIds = []) {
-        if (removedIds.length) await SupabaseAPI.deleteSessionTemplates(removedIds);
-        if (changed.length) await SupabaseAPI.upsertSessionTemplates(changed);
     },
 
     /**
@@ -972,136 +965,6 @@ export const Storage = {
         }
     },
 
-    // ─── Session Templates ───────────────────────────────────────────────────
-
-    /**
-     * Normalize template rows loaded from storage to ensure required fields
-     * (type, set IDs) are present, regardless of when the data was created.
-     * @param {array} rows
-     * @returns {array}
-     */
-    normalizeTemplateRows(rows) {
-        return (rows || []).map((row, rowIdx) => {
-            const r = { ...row };
-            if (!r.id) r.id = `tpl-row-norm-${rowIdx}-${Date.now()}`;
-            if (!r.type) r.type = 'single';
-
-            if (r.type === 'single') {
-                r.sets = (r.sets || []).map((set, i) => ({
-                    id: set.id || `${r.id}-set-${i + 1}`,
-                    reps: set.reps ?? '',
-                    weight: set.weight ?? ''
-                }));
-            } else {
-                r.exercises = (r.exercises || []).map((ex, exIdx) => {
-                    const exId = ex.id || `${r.id}-ex-${exIdx}`;
-                    return {
-                        ...ex,
-                        id: exId,
-                        sets: (ex.sets || []).map((set, i) => ({
-                            id: set.id || `${exId}-set-${i + 1}`,
-                            reps: set.reps ?? '',
-                            weight: set.weight ?? ''
-                        }))
-                    };
-                });
-            }
-            return r;
-        });
-    },
-
-    /**
-     * Load session templates from Supabase
-     * @returns {Promise<void>}
-     */
-    async loadSessionTemplates() {
-        const data = await SupabaseAPI.getSessionTemplates();
-        this.sessionTemplates = data.templates.map(t => ({
-            ...t,
-            rows: this.normalizeTemplateRows(t.rows)
-        }));
-    },
-
-    /**
-     * Get all session templates
-     * @returns {array}
-     */
-    getSessionTemplates() {
-        return this.sessionTemplates;
-    },
-
-    /**
-     * Get session template by ID
-     * @param {string} id
-     * @returns {object|null}
-     */
-    getSessionTemplateById(id) {
-        return this.sessionTemplates.find(t => t.id === id) || null;
-    },
-
-    /**
-     * Add new session template
-     * @param {object} template - { name, rows }
-     * @returns {Promise<object>}
-     */
-    async addSessionTemplate(template) {
-        if (!template.name || !template.name.trim()) {
-            throw new Error('Template name is required');
-        }
-        const trimmedName = template.name.trim();
-        if (this.sessionTemplates.some(t => t.name.toLowerCase() === trimmedName.toLowerCase())) {
-            throw new Error('A template with this name already exists');
-        }
-
-        const newTemplate = {
-            id: generateId(),
-            name: trimmedName,
-            rows: template.rows || []
-        };
-
-        await this._persistSessionTemplates([newTemplate]);
-        this.sessionTemplates.push(newTemplate);
-        return newTemplate;
-    },
-
-    /**
-     * Update existing session template
-     * @param {string} id
-     * @param {object} template - { name, rows }
-     * @returns {Promise<object>}
-     */
-    async updateSessionTemplate(id, template) {
-        const index = this.sessionTemplates.findIndex(t => t.id === id);
-        if (index === -1) throw new Error('Template not found');
-
-        const trimmedName = template.name.trim();
-        if (this.sessionTemplates.some(t => t.id !== id && t.name.toLowerCase() === trimmedName.toLowerCase())) {
-            throw new Error('A template with this name already exists');
-        }
-
-        const updatedTemplate = {
-            id: this.sessionTemplates[index].id,
-            name: trimmedName,
-            rows: template.rows
-        };
-
-        await this._persistSessionTemplates([updatedTemplate]);
-        this.sessionTemplates[index] = updatedTemplate;
-        return this.sessionTemplates[index];
-    },
-
-    /**
-     * Delete session template
-     * @param {string} id
-     * @returns {Promise<void>}
-     */
-    async deleteSessionTemplate(id) {
-        const index = this.sessionTemplates.findIndex(t => t.id === id);
-        if (index === -1) throw new Error('Template not found');
-        await this._persistSessionTemplates([], [id]);
-        this.sessionTemplates.splice(index, 1);
-    },
-
     // ─── Stats Summary ───────────────────────────────────────────────────────
 
     /**
@@ -1135,8 +998,7 @@ export const Storage = {
 [
     'addExercise', 'updateExercise', 'deleteExercise',
     'addWorkout', 'addWorkoutsBatch', 'updateWorkout', 'deleteWorkout',
-    'updateWorkoutSequences', 'updateWorkoutSupersets',
-    'addSessionTemplate', 'updateSessionTemplate', 'deleteSessionTemplate'
+    'updateWorkoutSequences', 'updateWorkoutSupersets'
 ].forEach(name => {
     const mutate = Storage[name];
     Storage[name] = (...args) => Storage._write(() => mutate.apply(Storage, args));

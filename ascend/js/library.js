@@ -1,4 +1,4 @@
-// Exercise catalog and saved-plan controls for Ascend.
+// Exercise catalog controls for Ascend.
 
 import { CONFIG } from '../../js/config.js';
 import { MUSCLE_OPTIONS } from '../../js/exercise-options.js';
@@ -6,8 +6,7 @@ import { validateExerciseName, validateEquipmentType } from '../../js/utils.js';
 import { filterExercises, createFilters } from './exercise-picker.js';
 import { createExerciseChip } from './exercise-icons.js';
 import { createExerciseThumb } from './exercise-thumb.js';
-import { createPlansView, confirmRemoval } from './plans.js';
-import { element, button, iconButton, openDialog } from './ui.js';
+import { element, button, iconButton, openDialog, confirmRemoval } from './ui.js';
 
 /**
  * Explain unfinished-session protections; an omitted metric means deletion.
@@ -40,41 +39,23 @@ export function validateExerciseInput(input) {
 }
 
 /**
- * Create the Library's Exercises/Plans tabs and management dialogs.
+ * Create the Library's exercise catalog and management dialogs.
  * @param {object} options
- * @returns {{render: Function, savePlan: Function}}
+ * @returns {{render: Function}}
  */
-export function createLibraryView({ root, storage, getExercises, getTemplates, getSession, onChanged, onLoadLayout, notify }) {
-    let activeTab = 'exercises';
+export function createLibraryView({ root, storage, getExercises, getSession, onChanged, notify }) {
     const filters = { equipment: '', muscle: '', query: '' };
-    const tabs = element('div', 'library-tabs');
-    tabs.setAttribute('role', 'group');
-    tabs.setAttribute('aria-label', 'Library category');
     const exercisesPanel = element('div', 'library-panel');
-    const plansPanel = element('div', 'library-panel');
     const add = iconButton('add-exercise', 'Add exercise', 'training-icon', () => openEditor());
     const filterRoot = element('div', 'library-filters');
     const results = element('div', 'library-results');
     const count = element('p', 'library-note');
     exercisesPanel.append(add, filterRoot, count, results);
-    root.replaceChildren(tabs, exercisesPanel, plansPanel);
+    root.replaceChildren(exercisesPanel);
     const changed = async () => {
         await onChanged();
         render();
     };
-    const plans = createPlansView({
-        root: plansPanel, storage, getExercises, getTemplates,
-        onChanged: changed, onLoadLayout, notify
-    });
-    const exerciseTab = button('Exercises', 'filter-chip', () => selectTab('exercises'));
-    const planTab = button('Plans', 'filter-chip', () => selectTab('plans'));
-    tabs.append(exerciseTab, planTab);
-
-    function selectTab(tab) {
-        activeTab = tab;
-        render();
-    }
-
     function openEditor(exercise = null) {
         const { body, close } = openDialog(exercise ? 'Edit exercise' : 'Add exercise');
         const form = element('form', 'library-form');
@@ -193,12 +174,7 @@ export function createLibraryView({ root, storage, getExercises, getTemplates, g
 
     createFilters({ root: filterRoot, exercises: getExercises(), filters, onChange: renderResults, searchable: false });
     function render() {
-        exercisesPanel.hidden = activeTab !== 'exercises';
-        plansPanel.hidden = activeTab !== 'plans';
-        exerciseTab.setAttribute('aria-pressed', String(activeTab === 'exercises'));
-        planTab.setAttribute('aria-pressed', String(activeTab === 'plans'));
         renderResults();
-        plans.render();
     }
-    return { render, savePlan: plans.savePlan };
+    return { render };
 }

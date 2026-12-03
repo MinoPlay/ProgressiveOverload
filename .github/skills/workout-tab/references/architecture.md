@@ -92,7 +92,7 @@ canonical in-memory representation when one is needed:
 ```
 
 `saveDesign1State()` (≈ 1991) wraps that and also computes a `rows` array in the
-**shared template/record format** (`type: 'single' | 'superset'`, each set
+**shared session/record format** (`type: 'single' | 'superset'`, each set
 `{ id, reps, weight, completed }`), then writes the whole thing to
 `localStorage[SESSION_KEY]`:
 
@@ -100,7 +100,7 @@ canonical in-memory representation when one is needed:
 { cards, exercises: [exerciseId...], rows }
 ```
 
-The `rows` field exists so this draft is interoperable with the template/record
+The `rows` field exists so this draft is interoperable with the session/record
 format used elsewhere (and with the legacy `Workouts` reader that shares
 `SESSION_KEY`). On restore, `applySavedDesign1State()` (≈ 2080) rebuilds cards
 and `applyCardState(cardId, cardState)` (≈ 1919) writes each card's sets,
@@ -136,11 +136,11 @@ Search these names in `workout.html`:
 `serializeDesign1Cards`, `saveDesign1State`, `applyCardState`,
 `applySavedDesign1State`, `ensureDesign1SharedStateListener`
 
-**Templates**
-`chooseTemplate`, `loadTemplate`, `setTemplateSelection`, `_mergeParentTemplates`
+**History session loading**
+`applyPendingSessionLoad`, `_buildSessionRows`, `_resolveSessionSets`, `renderSessionExercises`
 
 **Parent bridge / data in**
-`_mergeParentExercises`, `_mergeParentTemplates`, `_mergeParentWorkouts`,
+`_mergeParentExercises`, `_mergeParentWorkouts`,
 the `message` listener (≈ 1517), and the submit handler that posts
 `po-save-workouts` (≈ 2992)
 

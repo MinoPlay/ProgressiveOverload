@@ -1,4 +1,4 @@
-// Compact volume-first planner, logging panels and final session review.
+// Session planner, row-based set logging and final session review.
 
 import { calculateVolume, getGoalProgress, summarizeSession } from './volume.js';
 import { linkGroups, unlinkGroup, assertLayoutLoadAllowed } from './planner.js';
@@ -16,8 +16,7 @@ function glyph(direction) {
     svg.setAttribute('aria-hidden', 'true');
     svg.classList.add('system-glyph');
     const paths = {
-        review: ['M7 23V5l7-3 7 3v18M10 23V8l4-2 4 2v15M3 23h22', 'm11 15 3 3 4-5'],
-        log: ['M7 23V7l7-4 7 4v16M4 23h20', 'm10 14 3 3 5-6']
+        review: ['M7 23V5l7-3 7 3v18M10 23V8l4-2 4 2v15M3 23h22', 'm11 15 3 3 4-5']
     };
     paths[direction].forEach(data => {
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -47,8 +46,7 @@ export function createTrainingView({
     getWeekStatus = () => 'ready',
     getWeekError = () => '',
     onRetryWeek = () => {},
-    isVisible = () => true,
-    onSavePlan = () => {}
+    isVisible = () => true
 }) {
     let groups = [];
     let groupIndex = 0;
@@ -58,6 +56,9 @@ export function createTrainingView({
     let error = '';
     let restored = false;
     let completionDialog = null;
+    let focusRowId = null;
+    let focusTarget = null;
+    let announcement = '';
     const shownCompletions = new Set();
     const charts = createChartRenderer({ root });
     const weekPreferenceKey = 'ascend:week-balance-collapsed';
@@ -151,28 +152,6 @@ export function createTrainingView({
         const unit = exercise.requiresWeight ? 'kg·reps' : 'reps';
         const describe = index => `${dates[index]} · ${values[index].toLocaleString()} ${unit}`;
         return { dates, values, unit, describe };
-    }
-
-    function renderExerciseProgression(exercise) {
-        const overview = element('div', 'exercise-progression');
-        overview.setAttribute('aria-label', `${exercise.name} progression`);
-        const series = progressionSeries(overview, exercise);
-        if (!series) return overview;
-        const { dates, values, unit, describe } = series;
-        const caption = element('p', 'progression-caption', describe(dates.length - 1));
-        const trend = element('div', 'volume-trend');
-        trend.setAttribute('role', 'group');
-        trend.setAttribute('aria-label', `${exercise.name} daily volume progression`);
-        const max = Math.max(1, ...values);
-        values.forEach((value, index) => {
-            const bar = button('', 'volume-trend-bar', () => {
-                caption.textContent = describe(index);
-            }, `${dates[index]}: ${value.toLocaleString()} ${unit}`);
-            bar.style.height = `${Math.max(4, value / max * 100)}%`;
-            trend.append(bar);
-        });
-        overview.append(element('span', 'training-label', 'VOLUME PROGRESSION'), trend, caption);
-        return overview;
     }
 
     function renderPlannerProgression(exercise) {
@@ -327,12 +306,6 @@ export function createTrainingView({
         });
         if (!groups.length) list.append(element('p', 'empty-note', 'Add exercises to start.'));
         root.append(list);
-        if (isEditing && groups.length) {
-            const secondary = element('div', 'planner-secondary');
-            secondary.append(artAction('save', 'Save as plan', () => onSavePlan(structuredClone(groups))));
-            root.append(secondary);
-        }
-
         if (!isEditing && !isReadyToStart()) {
             const review = element('div', 'training-message', 'Review and finalize past workout history before starting a new session.');
             review.setAttribute('role', 'status');
@@ -340,17 +313,19 @@ export function createTrainingView({
             root.append(review);
         }
         if (isEditing) {
-            root.append(artAction('save', 'Save session layout', async () => {
+            const editActions = element('div', 'session-edit-actions');
+            editActions.append(action('Apply changes', async () => {
                 layoutEditSubmitted = true;
                 await controller.editLayout(groups);
                 editingSession = false;
                 layoutEditSubmitted = false;
-            }, 'training-primary-art'));
-            root.append(action('Cancel', () => {
+            }, null, 'button button-primary'));
+            editActions.append(action('Cancel', () => {
                 editingSession = false;
                 layoutEditSubmitted = false;
                 groups = [];
             }, null, 'training-secondary'));
+            root.append(editActions);
             return;
         }
 
@@ -370,7 +345,7 @@ export function createTrainingView({
         root.append(plannerActions);
     }
 
-    function createInput(exercise, field, initial, labelText) {
+    function createInput(exercise, row, setNumber, field, labelText) {
         const label = element('label', 'set-field');
         label.append(element('span', '', labelText));
         const input = element('input', 'set-input');
@@ -379,11 +354,12 @@ export function createTrainingView({
         input.min = field === 'reps' ? '1' : '0';
         input.max = field === 'reps' ? '999' : '9999';
         input.step = field === 'reps' ? '1' : 'any';
-        input.value = initial ?? '';
-        input.setAttribute('aria-label', `${exercise.name} ${labelText.toLowerCase()}`);
+        input.value = row[field] ?? '';
+        input.disabled = controller.busy || !!controller.pending;
+        input.setAttribute('aria-label', `${exercise.name} set ${setNumber} ${labelText.toLowerCase()}`);
+        if (field === 'reps' && row.id === focusRowId) focusTarget = input;
         input.addEventListener('input', () => {
-            const values = { ...(controller.drafts[exercise.id] || {}), [field]: input.value };
-            controller.saveDraft(exercise.id, values).catch(failure => notify(
+            controller.saveRow(exercise.id, row.id, { [field]: input.value }).catch(failure => notify(
                 `Could not save your input: ${failure.message}`, true
             ));
         });
@@ -391,25 +367,25 @@ export function createTrainingView({
         return { label, input };
     }
 
-    function renderPanel(exerciseId, group, index) {
+    function renderPanel(exerciseId, group) {
         const exercise = exerciseById(exerciseId);
-        const { session, goals, workouts } = controller.snapshot;
+        const { goals, workouts } = controller.snapshot;
         const goal = goals.find(item => item.exerciseId === exerciseId);
         if (!goal) throw new Error(`No frozen goal exists for ${exercise.name}.`);
         const sets = workouts.filter(item => item.exerciseId === exerciseId);
+        if (controller.drafts[exerciseId]?.rows) controller.getRows(exerciseId);
         const { total, metric } = calculateVolume(exercise, sets);
         const progress = getGoalProgress(total, goal.goalVolume);
         const unit = metric === 'reps' ? 'reps' : 'kg·reps';
         const panel = element('article', 'training-panel');
+        const header = element('div', 'training-panel-header');
         const title = element('div', 'training-panel-title');
         title.append(
-            element('span', 'training-label', group.type === 'superset' ? `A${index + 1}` : 'EXERCISE'),
             ...[createExerciseThumb(exercise)].filter(Boolean),
             element('h2', '', exercise.name)
         );
-        panel.append(title);
         const percentage = progress.percent === null ? '—' : `${Math.round(progress.percent)}%`;
-        const sigil = element('div', 'goal-sigil');
+        const sigil = element('div', 'goal-compact');
         sigil.setAttribute('role', 'progressbar');
         sigil.setAttribute('aria-label', `${exercise.name} volume goal`);
         sigil.setAttribute('aria-valuemin', '0');
@@ -420,35 +396,12 @@ export function createTrainingView({
         } else {
             sigil.setAttribute('aria-valuetext', 'Establishing baseline');
         }
-        const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        ring.setAttribute('viewBox', '0 0 100 100');
-        ring.setAttribute('aria-hidden', 'true');
-        ['track', 'fill'].forEach(name => {
-            const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-            circle.setAttribute('cx', '50');
-            circle.setAttribute('cy', '50');
-            circle.setAttribute('r', '46');
-            circle.classList.add(`goal-ring-${name}`);
-            if (name === 'fill') {
-                circle.setAttribute('pathLength', '100');
-                circle.setAttribute('stroke-dasharray', '100');
-                circle.setAttribute('stroke-dashoffset', String(100 - Math.min(progress.percent ?? 0, 100)));
-            }
-            ring.append(circle);
-        });
-        const diamond = element('span', 'goal-diamond');
-        diamond.setAttribute('aria-hidden', 'true');
-        sigil.append(ring, diamond, element('strong', '', percentage));
-        panel.append(sigil);
-        panel.append(element('p', 'goal-total', `${total.toLocaleString()} / ${progress.status === 'baseline' ? '—' : goal.goalVolume.toLocaleString()} ${unit}`));
-        panel.append(element('p', 'goal-remaining',
-            progress.status === 'baseline'
-                ? 'Establishing baseline'
-                : progress.status === 'met'
-                    ? 'Previous volume matched'
-                    : `${progress.remaining.toLocaleString()} ${unit} left`
-        ));
-        panel.append(renderExerciseProgression(exercise));
+        sigil.append(
+            element('strong', '', progress.status === 'baseline' ? 'Baseline' : percentage),
+            element('small', '', `${total.toLocaleString()} / ${progress.status === 'baseline' ? '—' : goal.goalVolume.toLocaleString()} ${unit}`)
+        );
+        header.append(title, sigil);
+        panel.append(header);
 
         const tabBar = element('div', 'training-tabs');
         ['log', 'history'].forEach(name => {
@@ -494,25 +447,56 @@ export function createTrainingView({
             panel.append(details);
         }
 
-        const fields = element('div', 'training-fields');
-        const draft = controller.drafts[exerciseId] || {};
-        const lastSet = exercise.lastSets?.[exercise.lastSets.length - 1];
-        const reps = createInput(exercise, 'reps', draft.reps ?? lastSet?.reps, 'Reps');
-        fields.append(reps.label);
-        let weight = null;
-        if (exercise.requiresWeight) {
-            weight = createInput(exercise, 'weight', draft.weight ?? lastSet?.weight, 'Weight kg');
-            fields.append(weight.label);
+        if (!controller.drafts[exerciseId]?.rows && getHistoryStatus() !== 'ready') {
+            panel.append(element('p', 'muted', getHistoryStatus() === 'error'
+                ? `Could not load previous sets: ${getHistoryError()}` : 'Loading previous sets…'));
+            if (getHistoryStatus() === 'error') panel.append(button('Retry history', 'training-button', onRetryHistory));
+            return panel;
         }
-        panel.append(fields);
-        const log = action('', async () => {
-            if (!reps.input.value || (weight && !weight.input.value)) throw new Error('Enter reps and weight before logging.');
-            await controller.logSet(group.id, exerciseId, Number(reps.input.value), weight ? Number(weight.input.value) : null);
-        }, `Log ${exercise.name} set`, 'training-log');
-        log.append(glyph('log'));
-        panel.append(log);
-        panel.append(element('p', 'training-set-count', `${sets.length} saved set${sets.length === 1 ? '' : 's'}`));
+        const rows = controller.getRows(exerciseId, previousSetsFor(exerciseId));
+        rows.forEach((row, rowIndex) => {
+            if (row.workoutId) return;
+            const fields = element('div', 'training-set-row');
+            if (!exercise.requiresWeight) fields.classList.add('is-bodyweight');
+            fields.append(element('span', 'set-number', String(rowIndex + 1)));
+            const reps = createInput(exercise, row, rowIndex + 1, 'reps', 'Reps');
+            fields.append(reps.label);
+            let weight = null;
+            if (exercise.requiresWeight) {
+                weight = createInput(exercise, row, rowIndex + 1, 'weight', 'kg');
+                fields.append(weight.label);
+            }
+            const log = action('✓', async () => {
+                if (reps.input.value === '' || (weight && weight.input.value === '')) {
+                    throw new Error('Enter reps and weight before completing the set.');
+                }
+                await controller.logSet(group.id, exerciseId, Number(reps.input.value),
+                    weight ? Number(weight.input.value) : null, row.id);
+                focusRowId = controller.getRows(exerciseId).find(item => !item.workoutId)?.id || exerciseId;
+                announcement = `${exercise.name} set ${rowIndex + 1} saved.`;
+            }, `Complete ${exercise.name} set ${rowIndex + 1}`, 'training-log');
+            fields.append(log);
+            panel.append(fields);
+        });
+        if (rows.every(row => row.workoutId)) {
+            panel.append(element('p', 'training-set-count', `${sets.length} sets saved`));
+            const add = action('Add set', async () => {
+                await controller.addRow(exerciseId, previousSetsFor(exerciseId));
+                focusRowId = controller.getRows(exerciseId).at(-1).id;
+            }, `Add ${exercise.name} set`);
+            if (focusRowId === exerciseId) focusTarget = add;
+            panel.append(add);
+        }
         return panel;
+    }
+
+    function previousSetsFor(exerciseId) {
+        const previous = previousWorkouts().filter(set => set.exerciseId === exerciseId)
+            .sort((a, b) => b.date.localeCompare(a.date) || (b.sequence || 0) - (a.sequence || 0));
+        if (!previous.length) return [];
+        const latest = previous[0];
+        return previous.filter(set => set.date === latest.date && set.sessionId === latest.sessionId)
+            .sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
     }
 
     function renderWeekSummary() {
@@ -609,8 +593,33 @@ export function createTrainingView({
         });
         root.append(flow);
         const panels = element('div', group.type === 'superset' ? 'training-panels is-superset' : 'training-panels');
-        group.exerciseIds.forEach((exerciseId, index) => panels.append(renderPanel(exerciseId, group, index)));
+        group.exerciseIds.forEach(exerciseId => panels.append(renderPanel(exerciseId, group)));
         root.append(panels);
+        if (controller.undoTarget) {
+            const target = controller.undoTarget;
+            const undo = element('div', 'session-undo');
+            const setNumber = controller.drafts[target.exerciseId].rows.findIndex(row => row.id === target.rowId) + 1;
+            undo.append(element('span', '', `${exerciseById(target.exerciseId).name} · set ${setNumber} saved`));
+            undo.append(action('Undo', async () => {
+                await controller.undoSet();
+                const index = controller.snapshot.session.layout.findIndex(item => item.exerciseIds.includes(target.exerciseId));
+                if (index >= 0) groupIndex = index;
+                tabs[target.exerciseId] = 'log';
+                focusRowId = target.rowId;
+                announcement = 'Set restored.';
+            }, 'Undo last set'));
+            root.append(undo);
+        }
+        const complete = group.exerciseIds.every(id => {
+            const rows = controller.drafts[id]?.rows;
+            return rows?.length && rows.every(row => row.workoutId);
+        });
+        if (complete) {
+            root.append(action('Complete', async () => {
+                if (groupIndex === session.layout.length - 1) await controller.review();
+                else groupIndex++;
+            }, group.type === 'superset' ? 'Complete superset' : 'Complete exercise', 'button button-primary'));
+        }
         const navigation = element('div', 'session-navigation');
         const previous = artAction('arrow-left', 'Previous exercise', () => { groupIndex--; }, 'session-arrow');
         previous.disabled ||= groupIndex === 0;
@@ -641,7 +650,6 @@ export function createTrainingView({
             groups = structuredClone(session.layout);
             editingSession = true;
         }));
-        root.append(artAction('save', 'Save as plan', () => onSavePlan(structuredClone(session.layout))));
         root.append(action('Finish session', () => controller.finish(), null, 'button button-primary'));
         root.append(action('Return to training', () => controller.returnToTraining(), null, 'training-secondary'));
     }
@@ -733,6 +741,7 @@ export function createTrainingView({
 
     function render() {
         charts.dispose();
+        focusTarget = null;
         if (!restored && controller.loaded) {
             groups = structuredClone(controller.plannerDraft);
             restored = true;
@@ -767,6 +776,16 @@ export function createTrainingView({
             const message = element('p', 'training-error', failure.message);
             message.setAttribute('role', 'alert');
             root.append(message);
+        }
+        if (announcement) {
+            const live = element('p', 'training-announcement', announcement);
+            live.setAttribute('role', 'status');
+            live.setAttribute('aria-live', 'polite');
+            root.append(live);
+        }
+        if (focusTarget && !controller.busy && !controller.pending) {
+            focusTarget.focus();
+            focusRowId = null;
         }
     }
 

@@ -71,3 +71,35 @@ export function openDialog(title, closeIcon) {
     dialog.showModal();
     return { dialog, body, close };
 }
+
+/**
+ * Confirm a persisted removal and keep authoritative errors visible for retry.
+ * @param {object} options
+ * @returns {void}
+ */
+export function confirmRemoval({ title, message, onConfirm, onChanged, notify }) {
+    const { body, close } = openDialog(title);
+    body.append(element('p', 'library-note', message));
+    const error = element('p', 'training-error');
+    error.setAttribute('role', 'alert');
+    const actions = element('div', 'library-actions');
+    const cancel = button('Cancel', 'training-button', close);
+    const remove = iconButton('remove', 'Delete', 'training-icon library-danger', async () => {
+        remove.disabled = true;
+        cancel.disabled = true;
+        error.textContent = '';
+        try {
+            await onConfirm();
+            await onChanged();
+            close();
+            notify('Deleted.');
+        } catch (failure) {
+            error.textContent = failure.message;
+        } finally {
+            remove.disabled = false;
+            cancel.disabled = false;
+        }
+    });
+    actions.append(cancel, remove);
+    body.append(error, actions);
+}

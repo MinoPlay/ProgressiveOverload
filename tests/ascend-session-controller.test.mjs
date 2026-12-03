@@ -73,9 +73,197 @@ function createStorage(journal) {
                 throw new Error('Connection lost');
             }
             return { workout: saved.get(request.requestId), revision: snapshot.session.revision };
+        },
+        async undoAscendSet(request) {
+            const index = snapshot.workouts.findIndex(set => set.id === request.workoutId);
+            if (index >= 0) {
+                snapshot.workouts.splice(index, 1);
+                saved.delete(request.workoutId);
+                snapshot.session.revision++;
+            }
+            if (loseResponse) {
+                loseResponse = false;
+                throw new Error('Connection lost');
+            }
+            return structuredClone(snapshot);
         }
     };
 }
+
+test('three independent rows prefill corresponding previous sets and keep missing values blank', async () => {
+    const journal = createJournal();
+    const storage = createStorage(journal);
+    const options = { storage, journal, userId: 'user-1' };
+    const controller = createSessionController(options);
+    await controller.load();
+    const rows = controller.getRows('press', [{ reps: 8, weight: 50 }, { reps: 6, weight: 55 }]);
+    assert.deepEqual(rows.map(({ reps, weight }) => [reps, weight]), [['8', '50'], ['6', '55'], ['', '']]);
+    await controller.saveRow('press', rows[1].id, { reps: '7' });
+    const resumed = createSessionController(options);
+    await resumed.load();
+    assert.deepEqual(resumed.getRows('press').map(row => row.reps), ['8', '7', '']);
+    await resumed.addRow('press');
+    assert.equal(resumed.getRows('press').length, 4);
+    assert.equal(resumed.getRows('press')[3].reps, '');
+});
+
+test('old single-entry drafts retain the next input even after three sets were already saved', async () => {
+    const journal = createJournal();
+    const storage = createStorage(journal);
+    const options = { storage, journal, userId: 'user-1' };
+    const first = createSessionController(options);
+    await first.load();
+    for (let index = 0; index < 3; index++) {
+        await first.logSet('pair', 'press', 8, 50);
+    }
+    await journal.put('ascend:main:user-1:draft:session-1', { press: { reps: '9', weight: '55' } });
+    const controller = createSessionController(options);
+    await controller.load();
+    const rows = controller.getRows('press');
+    assert.equal(rows.length, 4);
+    assert.equal(rows[3].reps, '9');
+    assert.equal(rows[3].weight, '55');
+    assert.equal(rows[3].workoutId, null);
+});
+
+test('acknowledged rows hide independently and one-step Undo survives navigation and reload', async () => {
+    const journal = createJournal();
+    const storage = createStorage(journal);
+    const options = { storage, journal, userId: 'user-1' };
+    const controller = createSessionController(options);
+    await controller.load();
+    const rows = controller.getRows('press', [{ reps: 8, weight: 50 }]);
+    await controller.saveRow('press', rows[1].id, { reps: '6', weight: '55' });
+    await controller.logSet('pair', 'press', 8, 50, rows[0].id);
+    assert.ok(controller.getRows('press')[0].workoutId);
+    assert.equal(controller.getRows('press')[1].reps, '6');
+    const resumed = createSessionController(options);
+    await resumed.load();
+    assert.equal(resumed.undoTarget.rowId, rows[0].id);
+    await resumed.undoSet();
+    assert.equal(resumed.snapshot.workouts.length, 0);
+    assert.equal(resumed.getRows('press')[0].workoutId, null);
+    assert.equal(resumed.getRows('press')[0].reps, '8');
+    assert.equal(resumed.undoTarget, null);
+    const reloaded = createSessionController(options);
+    await reloaded.load();
+    assert.equal(reloaded.undoTarget, null);
+    await assert.rejects(reloaded.undoSet(), /no set to undo/i);
+});
+
+test('a refreshed snapshot restores rows removed on another device without losing their input', async () => {
+    const journal = createJournal();
+    const storage = createStorage(journal);
+    const controller = createSessionController({ storage, journal, userId: 'user-1' });
+    await controller.load();
+    const row = controller.getRows('press')[0];
+    await controller.logSet('pair', 'press', 8, 50, row.id);
+    controller.snapshot = { ...controller.snapshot, workouts: [] };
+    const restored = controller.getRows('press')[0];
+    assert.equal(restored.workoutId, null);
+    assert.equal(restored.reps, '8');
+    assert.equal(controller.undoTarget, null);
+});
+
+test('lost log and Undo acknowledgements reconcile the original row exactly once after reload', async () => {
+    const journal = createJournal();
+    const storage = createStorage(journal);
+    const options = { storage, journal, userId: 'user-1' };
+    const first = createSessionController(options);
+    await first.load();
+    const row = first.getRows('press', [{ reps: 8, weight: 50 }])[0];
+    storage.setLoseResponse(true);
+    await assert.rejects(first.logSet('pair', 'press', 8, 50, row.id), /Connection lost/);
+    const resumed = createSessionController(options);
+    await resumed.load();
+    assert.equal(resumed.getRows('press').filter(row => row.workoutId).length, 0);
+    await resumed.retryPending();
+    assert.equal(resumed.getRows('press').length, 3);
+    assert.equal(resumed.getRows('press').filter(row => row.workoutId).length, 1);
+    storage.setLoseResponse(true);
+    await assert.rejects(resumed.undoSet(), /Connection lost/);
+    const retry = createSessionController(options);
+    await retry.load();
+    await retry.retryPending();
+    assert.equal(retry.getRows('press').length, 3);
+    assert.equal(retry.getRows('press').filter(row => row.workoutId).length, 0);
+    assert.equal(retry.undoTarget, null);
+});
+
+test('a double completion cannot start a second request while its row draft is being saved', async () => {
+    const journal = createJournal();
+    const storage = createStorage(journal);
+    const controller = createSessionController({ storage, journal, userId: 'user-1' });
+    await controller.load();
+    const row = controller.getRows('press')[0];
+    const saving = controller.logSet('pair', 'press', 8, 50, row.id);
+    await assert.rejects(controller.logSet('pair', 'press', 8, 50, row.id), /already in progress|already been completed/);
+    await saving;
+    assert.equal(storage.saved.size, 1);
+});
+
+test('a failed local acknowledgement write keeps the pending row retryable after reload', async () => {
+    const journal = createJournal();
+    const storage = createStorage(journal);
+    const options = { storage, journal, userId: 'user-1' };
+    const controller = createSessionController(options);
+    await controller.load();
+    const row = controller.getRows('press')[0];
+    const put = journal.put;
+    journal.put = async (key, value) => {
+        if (value.version === 2 && value.undoTarget) throw new Error('Local write failed');
+        return put(key, value);
+    };
+    await assert.rejects(controller.logSet('pair', 'press', 8, 50, row.id), /Local write failed/);
+    assert.equal(controller.pending.kind, 'set');
+    journal.put = put;
+    const resumed = createSessionController(options);
+    await resumed.load();
+    await resumed.retryPending();
+    assert.equal(resumed.getRows('press').length, 3);
+    assert.equal(resumed.undoTarget.rowId, row.id);
+    assert.equal(storage.saved.size, 1);
+});
+
+test('refreshing an Undo conflict cannot undo another device’s newer set', async () => {
+    const journal = createJournal();
+    const storage = createStorage(journal);
+    const controller = createSessionController({ storage, journal, userId: 'user-1' });
+    await controller.load();
+    const row = controller.getRows('press')[0];
+    await controller.logSet('pair', 'press', 8, 50, row.id);
+    const getSnapshot = storage.getAscendSession;
+    storage.undoAscendSet = async () => { throw Object.assign(new Error('Session changed'), { code: '40001' }); };
+    storage.getAscendSession = async () => {
+        const snapshot = await getSnapshot();
+        snapshot.workouts.push({ id: 'newer', exerciseId: 'pull', reps: 6, weight: null });
+        snapshot.session.revision++;
+        return snapshot;
+    };
+    await assert.rejects(controller.undoSet(), /Session changed/);
+    await assert.rejects(controller.refreshPending(), /latest saved set changed/i);
+    assert.equal(controller.pending, null);
+    assert.equal(controller.undoTarget, null);
+    assert.equal(controller.snapshot.workouts.length, 2);
+});
+
+test('a session moved to review on another device can refresh a rejected Undo without trapping pending work', async () => {
+    const journal = createJournal();
+    const storage = createStorage(journal);
+    const controller = createSessionController({ storage, journal, userId: 'user-1' });
+    await controller.load();
+    const row = controller.getRows('press')[0];
+    await controller.logSet('pair', 'press', 8, 50, row.id);
+    const review = { ...controller.snapshot, session: { ...controller.snapshot.session, status: 'review' } };
+    storage.undoAscendSet = async () => { throw Object.assign(new Error('Only an active session can undo sets'), { code: '55000' }); };
+    storage.getAscendSession = async () => structuredClone(review);
+    await assert.rejects(controller.undoSet(), /active session/);
+    assert.equal(controller.pendingConflict, true);
+    await assert.rejects(controller.refreshPending(), /no longer active/);
+    assert.equal(controller.pending, null);
+    assert.equal(controller.undoTarget, null);
+    assert.equal(controller.snapshot.session.status, 'review');
+});
 
 test('a set survives a lost acknowledgement and retries with the same identity', async () => {
     const journal = createJournal();

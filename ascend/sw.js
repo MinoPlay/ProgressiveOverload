@@ -2,7 +2,7 @@ importScripts('../js/deploy-env.js');
 
 const DEPLOY_ID = DeployEnv.currentDeployId();
 const DEPLOY_KEY = DEPLOY_ID ? `preview-${DEPLOY_ID}` : 'main';
-const CACHE_VERSION = 'v52';
+const CACHE_VERSION = 'v53';
 const STATIC_CACHE = `ascend-${DEPLOY_KEY}-static-${CACHE_VERSION}`;
 const STATIC_SHELL = [
     './index.html',
@@ -30,7 +30,6 @@ const STATIC_SHELL = [
     './js/history-layout.js',
     './js/journal.js',
     './js/library.js',
-    './js/plans.js',
     './js/analytics.js',
     './js/analytics-model.js',
     './assets/sigil.svg',

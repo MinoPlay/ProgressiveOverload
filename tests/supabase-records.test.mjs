@@ -5,8 +5,6 @@ import {
     ascendSessionFromSnapshot,
     exerciseFromRow,
     exerciseToRow,
-    templateFromRow,
-    templateToRow,
     workoutFromRow,
     workoutToRow
 } from '../js/supabase-records.js';
@@ -160,30 +158,6 @@ test('workout mapping omits absent optional metadata and preserves null weight',
     assert.equal(row.session_id, null);
     assert.equal(row.superset_group_id, null);
     assert.deepEqual(workoutFromRow(row), workout);
-});
-
-test('template mapping preserves nested JSON rows', () => {
-    const template = {
-        id: 'template-1',
-        name: 'Push Day',
-        rows: [{
-            id: 'row-1',
-            type: 'single',
-            exerciseId: 'exercise-1',
-            sets: [{ id: 'set-1', reps: 8, weight: 80 }]
-        }]
-    };
-
-    const row = templateToRow(template, userId);
-
-    assert.deepEqual(row, {
-        user_id: userId,
-        id: 'template-1',
-        name: 'Push Day',
-        rows: template.rows,
-        extra_fields: {}
-    });
-    assert.deepEqual(templateFromRow(row), template);
 });
 
 test('record mappings round-trip unknown legacy fields through extra_fields', () => {

@@ -17,7 +17,6 @@ import { getWeekStart } from '../../js/utils.js';
 const state = {
     activeScreen: localStorage.getItem('ascend:screen') || 'training',
     exercises: [],
-    templates: [],
     workouts: [],
     journalStatus: 'not-loaded',
     journalError: '',
@@ -326,7 +325,6 @@ async function loadSharedData() {
 
 function updateSharedDataSnapshot() {
     state.exercises = Storage.getExercises();
-    state.templates = Storage.getSessionTemplates();
     renderData();
 }
 
@@ -419,10 +417,8 @@ function initializeDataViews() {
         root: document.getElementById('library-view'),
         storage: Storage,
         getExercises: () => state.exercises,
-        getTemplates: () => state.templates,
         getSession: () => state.controller?.snapshot,
         onChanged: sharedDataChanged,
-        onLoadLayout: loadLayout,
         notify: showToast
     });
     state.journalView = createJournalView({
@@ -433,7 +429,6 @@ function initializeDataViews() {
         getError: () => state.journalError,
         onRetry: () => loadJournal(true),
         onLoadLayout: loadLayout,
-        onSavePlan: groups => state.libraryView.savePlan(groups),
         notify: showToast
     });
     state.analyticsView = createAnalyticsView({
@@ -530,7 +525,6 @@ document.getElementById('sign-out').addEventListener('click', async () => {
         state.trainingView = null;
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
         state.exercises = [];
-        state.templates = [];
         state.workouts = [];
         state.journalRequest++;
         state.journalStatus = 'not-loaded';
@@ -560,7 +554,7 @@ document.querySelectorAll('[data-journal-mode]').forEach(control => {
     });
 });
 
-for (const eventName of ['exercisesUpdated', 'templatesUpdated', 'workoutsUpdated']) {
+for (const eventName of ['exercisesUpdated', 'workoutsUpdated']) {
     window.addEventListener(eventName, () => {
         if (!SupabaseAuth.isAuthenticated() || accountChanged) return;
         sharedDataChanged().catch(error => showToast(`Could not update shared views: ${error.message}`, true));
@@ -643,8 +637,7 @@ async function initialize() {
                 getWeekStatus: () => state.weekStatus,
                 getWeekError: () => state.weekError,
                 onRetryWeek: loadTrainingWeek,
-                isVisible: () => state.activeScreen === 'training' && !appView.hidden,
-                onSavePlan: groups => state.libraryView.savePlan(groups)
+                isVisible: () => state.activeScreen === 'training' && !appView.hidden
             });
             await state.controller.load();
         } catch (error) {

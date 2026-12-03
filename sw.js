@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v73ca';
+const CACHE_VERSION = 'v73cb';
 importScripts('./js/deploy-env.js');
 
 // Main: po-<kind>-<v>; branch preview: po-<slug>-<kind>-<v> (see js/deploy-env.js).
@@ -25,7 +25,6 @@ const STATIC_SHELL = [
   './js/exercises.js',
   './js/exercise-options.js',
   './js/workouts.js',
-  './js/templates.js',
   './js/charts.js',
   './js/chart-helpers.js',
   './js/history.js',

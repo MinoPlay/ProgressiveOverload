@@ -5,11 +5,9 @@ import { Storage } from './storage.js';
 import { showToast } from './app.js';
 import { CONFIG } from './config.js';
 import { validateExerciseName, validateEquipmentType, formatEquipmentType } from './utils.js';
-import { Templates } from './templates.js';
 import { MUSCLE_OPTIONS } from './exercise-options.js';
 
 export const Exercises = {
-    manageView: 'exercises',
     selectedEquipmentType: '',
     selectedMuscle: '',
     activeEquipmentFilter: '',
@@ -21,7 +19,6 @@ export const Exercises = {
     init() {
         this.bindEvents();
         this.initToggleGroups();
-        this.setManageView(localStorage.getItem('activeManageTab') || 'exercises');
         this.render();
 
         // Re-render when exercises change (including remote refreshes)
@@ -36,17 +33,9 @@ export const Exercises = {
         const cancelBtn = document.getElementById('cancelExerciseBtn');
         const form = document.getElementById('exerciseFormElement');
         const formModal = document.getElementById('exerciseForm');
-        const exercisesTab = document.getElementById('manageTabExercises');
-        const templatesTab = document.getElementById('manageTabTemplates');
 
         if (addBtn) {
-            addBtn.addEventListener('click', () => {
-                if (this.manageView === 'templates') {
-                    Templates.openTemplateEditor();
-                } else {
-                    this.showForm();
-                }
-            });
+            addBtn.addEventListener('click', () => this.showForm());
         }
         if (cancelBtn) cancelBtn.addEventListener('click', () => this.hideForm());
         if (form) form.addEventListener('submit', (e) => this.handleSubmit(e));
@@ -55,8 +44,6 @@ export const Exercises = {
                 if (e.target === formModal) this.hideForm();
             });
         }
-        if (exercisesTab) exercisesTab.addEventListener('click', () => this.setManageView('exercises'));
-        if (templatesTab) templatesTab.addEventListener('click', () => this.setManageView('templates'));
     },
 
     initToggleGroups() {
@@ -167,36 +154,6 @@ export const Exercises = {
             value: muscle,
             label: muscle.charAt(0).toUpperCase() + muscle.slice(1)
         }));
-    },
-
-    setManageView(view) {
-        this.manageView = view === 'templates' ? 'templates' : 'exercises';
-        localStorage.setItem('activeManageTab', this.manageView);
-
-        const exercisesTab = document.getElementById('manageTabExercises');
-        const templatesTab = document.getElementById('manageTabTemplates');
-        const exercisesPane = document.getElementById('manageExercisesPane');
-        const templatesPane = document.getElementById('manageTemplatesPane');
-
-        const isExercises = this.manageView === 'exercises';
-
-        if (exercisesTab) {
-            exercisesTab.classList.toggle('active', isExercises);
-            exercisesTab.setAttribute('aria-selected', isExercises ? 'true' : 'false');
-        }
-        if (templatesTab) {
-            templatesTab.classList.toggle('active', !isExercises);
-            templatesTab.setAttribute('aria-selected', !isExercises ? 'true' : 'false');
-        }
-        if (exercisesPane) exercisesPane.classList.toggle('active', isExercises);
-        if (templatesPane) templatesPane.classList.toggle('active', !isExercises);
-
-        const addBtn = document.getElementById('manageAddBtn');
-        if (addBtn) {
-            const label = isExercises ? 'Add new exercise' : 'Add new template';
-            addBtn.setAttribute('aria-label', label);
-            addBtn.title = label;
-        }
     },
 
     /**
@@ -351,7 +308,7 @@ export const Exercises = {
 
         if (exercises.length === 0) {
             const empty = document.createElement('div');
-            empty.className = 'template-empty';
+            empty.className = 'exercise-empty';
             empty.textContent = 'No exercises match the selected filters.';
             container.appendChild(empty);
         } else {

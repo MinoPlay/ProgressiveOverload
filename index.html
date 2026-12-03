@@ -111,19 +111,14 @@
             <!-- Exercises Section -->
             <section id="exercisesSection" class="content-section" role="region" aria-label="Manage Exercises">
                 <div class="manage-header-row">
-                    <div class="manage-view-toggle" role="tablist" aria-label="Manage view">
-                        <button id="manageTabExercises" class="manage-tab-btn active" type="button" role="tab"
-                            aria-selected="true">Exercises</button>
-                        <button id="manageTabTemplates" class="manage-tab-btn" type="button" role="tab"
-                            aria-selected="false">Templates</button>
-                    </div>
+                    <h2>Exercises</h2>
                     <button id="manageAddBtn" class="btn-icon btn-primary manage-add-btn" aria-label="Add new exercise"
                         title="Add new exercise">
                         <i data-lucide="plus"></i>
                     </button>
                 </div>
 
-                <div id="manageExercisesPane" class="manage-pane active" role="tabpanel" aria-label="Exercises">
+                <div id="manageExercisesPane" class="manage-pane active">
                     <!-- Add/Edit Exercise Form -->
                     <div id="exerciseForm" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="exerciseFormTitle">
                         <div class="modal-content" style="max-width: 480px;">
@@ -177,40 +172,6 @@
                     <div id="exerciseList" class="exercise-list"></div>
                 </div>
 
-                <div id="manageTemplatesPane" class="manage-pane" role="tabpanel" aria-label="Templates">
-                    <!-- Template List -->
-                    <div id="templateList" class="template-list"></div>
-
-                    <!-- Add/Edit Template Form -->
-                    <div id="templateForm" class="form-container" style="display: none;">
-                        <div class="template-form-content">
-                            <h3 id="templateFormTitle">New Template</h3>
-
-                            <div class="form-group">
-                                <label for="templateName">Template Name <span class="required">*</span></label>
-                                <input type="text" id="templateName" name="templateName" placeholder="e.g., Push Day A" maxlength="100" autocomplete="off">
-                            </div>
-
-                            <div class="planner-controls" style="margin-bottom: var(--spacing-sm);">
-                                <button type="button" id="templateAddExerciseBtn"
-                                    class="btn-icon btn-secondary btn-small planner-add-btn"
-                                    title="Add exercise" aria-label="Add exercise">
-                                    <i data-lucide="plus"></i>
-                                </button>
-                            </div>
-
-                            <div id="templateRowList" class="planned-session-list template-row-list" aria-live="polite"></div>
-                        </div>
-
-                        <div class="form-actions">
-                            <button type="button" id="saveTemplateBtn" class="btn btn-primary">
-                                <i data-lucide="save"></i> Save Template
-                            </button>
-                            <button type="button" id="cancelTemplateBtn" class="btn btn-secondary">Cancel</button>
-                        </div>
-                    </div>
-                </div>
-
             </section>
 
             <!-- Workout Section -->
@@ -242,9 +203,6 @@
                     <div class="history-day-dialog-footer">
                         <button class="btn btn-primary btn-small" id="historyDayModalLoadBtn">
                             <i data-lucide="plus-circle"></i> Load
-                        </button>
-                        <button class="btn btn-secondary btn-small" id="historyDayModalTemplateBtn">
-                            <i data-lucide="bookmark-plus"></i> Save as Template
                         </button>
                         <button class="btn btn-primary btn-small" id="historyDayModalOverrideBtn">
                             <i data-lucide="link"></i> Override data
@@ -436,30 +394,6 @@
 
         </main>
 
-        <!-- Save As Template Modal -->
-        <div id="saveAsTemplateModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="saveAsTemplateModalTitle">
-            <div class="modal-content" style="max-width: 360px;">
-                <div class="modal-header">
-                    <h2 id="saveAsTemplateModalTitle">Save as Template</h2>
-                </div>
-                <div class="modal-body">
-                    <div class="form-group">
-                        <label for="saveAsTemplateNameInput">Template Name <span class="required">*</span></label>
-                        <input type="text" id="saveAsTemplateNameInput" name="saveAsTemplateNameInput" placeholder="e.g., Push Day A"
-                            maxlength="100" autocomplete="off">
-                    </div>
-                    <div class="form-actions">
-                        <button type="button" id="saveAsTemplateConfirmBtn" class="btn btn-primary" title="Save template" aria-label="Save template">
-                            <i data-lucide="save"></i>
-                        </button>
-                        <button type="button" id="saveAsTemplateCancelBtn" class="btn btn-secondary" title="Cancel" aria-label="Cancel">
-                            <i data-lucide="x"></i>
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
         <!-- Planner Exercise Picker Modal -->
         <div id="plannerExercisePickerModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="plannerExercisePickerTitle">
             <div class="modal-content" style="max-width: 360px;">
@@ -479,24 +413,6 @@
                             <i data-lucide="x"></i>
                         </button>
                     </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Template Exercise Picker Modal -->
-        <div id="templateExercisePickerModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="templateExercisePickerTitle">
-            <div class="modal-content template-picker-content">
-                <div class="modal-header template-picker-header">
-                    <h2 id="templateExercisePickerTitle">Choose Exercise</h2>
-                    <button type="button" id="templateExercisePickerCloseBtn" class="template-picker-close-btn" title="Close" aria-label="Close">
-                        <i data-lucide="x"></i>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <div id="templateExercisePickerEquipmentFilters" class="filter-icon-row" aria-label="Filter by equipment"></div>
-                    <div class="filter-icon-divider"></div>
-                    <div id="templateExercisePickerMuscleFilters" class="filter-icon-row" aria-label="Filter by target muscle"></div>
-                    <div id="templateExercisePickerGrid" class="template-picker-grid" aria-live="polite"></div>
                 </div>
             </div>
         </div>

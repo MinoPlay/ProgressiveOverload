@@ -30,9 +30,6 @@ export const Workouts = {
         this.updateDateTooltip();
         this.renderLastWorkoutSummary();
 
-        // Populate template dropdown
-        this.populatePlannerTemplateDropdown();
-
         // Listen for exercise updates
         window.addEventListener('exercisesUpdated', () => {
             this.populateMuscleDropdown();
@@ -40,11 +37,6 @@ export const Workouts = {
             this.populateExerciseDropdown(muscleSelect ? muscleSelect.value : '');
             this.populatePlannerExerciseDropdown();
             this.renderPlannedSession();
-        });
-
-        // Refresh template dropdown when templates change
-        window.addEventListener('templatesUpdated', () => {
-            this.populatePlannerTemplateDropdown();
         });
 
         // Listen for session state changes from other views
@@ -77,7 +69,6 @@ export const Workouts = {
         const plannerAddExerciseBtn = document.getElementById('plannerAddExerciseBtn');
         const plannerSubmitBtn = document.getElementById('plannerSubmitBtn');
         const plannerClearBtn = document.getElementById('plannerClearBtn');
-        const plannerSaveAsTemplateBtn = document.getElementById('plannerSaveAsTemplateBtn');
         const plannedSessionList = document.getElementById('plannedSessionList');
         const lastWorkoutInfo = document.getElementById('lastWorkoutInfo');
         const workoutRepsDown = document.getElementById('workoutRepsDown');
@@ -148,44 +139,6 @@ export const Workouts = {
 
         if (plannerClearBtn) {
             plannerClearBtn.addEventListener('click', () => this.clearPlannedSession(true));
-        }
-
-        if (plannerSaveAsTemplateBtn) {
-            plannerSaveAsTemplateBtn.addEventListener('click', () => this.handleSaveAsTemplate());
-        }
-
-        const saveAsTemplateConfirmBtn = document.getElementById('saveAsTemplateConfirmBtn');
-        const saveAsTemplateCancelBtn = document.getElementById('saveAsTemplateCancelBtn');
-        const saveAsTemplateNameInput = document.getElementById('saveAsTemplateNameInput');
-
-        if (saveAsTemplateConfirmBtn) {
-            saveAsTemplateConfirmBtn.addEventListener('click', () => this.confirmSaveAsTemplate());
-        }
-        if (saveAsTemplateCancelBtn) {
-            saveAsTemplateCancelBtn.addEventListener('click', () => this.closeSaveAsTemplateModal());
-        }
-        if (saveAsTemplateNameInput) {
-            saveAsTemplateNameInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') this.confirmSaveAsTemplate();
-                if (e.key === 'Escape') this.closeSaveAsTemplateModal();
-            });
-        }
-
-        const saveAsTemplateModal = document.getElementById('saveAsTemplateModal');
-        if (saveAsTemplateModal) {
-            saveAsTemplateModal.addEventListener('click', (e) => {
-                if (e.target === saveAsTemplateModal) this.closeSaveAsTemplateModal();
-            });
-        }
-
-        const plannerTemplateSelect = document.getElementById('plannerTemplateSelect');
-        if (plannerTemplateSelect) {
-            plannerTemplateSelect.addEventListener('change', () => {
-                const templateId = plannerTemplateSelect.value;
-                if (templateId) {
-                    this.loadTemplateIntoPlanner(templateId);
-                }
-            });
         }
 
         if (plannedSessionList) {
@@ -504,12 +457,11 @@ export const Workouts = {
             return;
         }
 
-        this.resetLoadedTemplate();
         const context = this.plannerPickerContext;
 
         if (context.mode === 'add') {
             const rowId = `row-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-            const sets = this.resolveTemplateLoadSets(selectedExerciseId, [], rowId);
+            const sets = this.resolvePlannerSets(selectedExerciseId, [], rowId);
             this.collapseAllPlannedRowsExcept(rowId);
             this.plannedSession.rows.push({
                 id: rowId,
@@ -536,7 +488,6 @@ export const Workouts = {
     },
 
     addSupersetBlock() {
-        this.resetLoadedTemplate();
         const blockId = `ss-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         const firstExerciseId = `${blockId}-a`;
         const secondExerciseId = `${blockId}-b`;
@@ -575,7 +526,6 @@ export const Workouts = {
     handlePlannerAction(event) {
         const historyBadge = event.target.closest('.planner-last-session .set-badge-item[data-action="prefill-set-1"]');
         if (historyBadge) {
-            this.resetLoadedTemplate();
             this.prefillPlannerActiveSetFromHistory(historyBadge);
             return;
         }
@@ -586,7 +536,6 @@ export const Workouts = {
         const { action, rowId, itemId } = button.dataset;
 
         if (action === 'remove-row') {
-            this.resetLoadedTemplate();
             this.plannedSession.rows = this.plannedSession.rows.filter(row => row.id !== rowId);
             this.ensureOnePlannerRowExpanded();
         }
@@ -605,7 +554,6 @@ export const Workouts = {
         }
 
         if (action === 'toggle-link-next') {
-            this.resetLoadedTemplate();
             this.togglePlannerLinkWithNext(rowId);
             this.persistPlannerDraft();
             this.renderPlannedSession();
@@ -613,12 +561,10 @@ export const Workouts = {
         }
 
         if (action === 'clear-row-fields') {
-            this.resetLoadedTemplate();
             this.clearPlannerRowFields(rowId, itemId || null);
         }
 
         if (action === 'copy-next-set') {
-            this.resetLoadedTemplate();
             this.copyPlannerSetForward(rowId, itemId || null);
         }
 
@@ -657,7 +603,6 @@ export const Workouts = {
         const current = parseInt(setEntry.reps || '0', 10) || 0;
         const next = Math.max(1, current + step);
 
-        this.resetLoadedTemplate();
         setEntry.reps = String(next);
         setEntry.completed = false;
         target.activeSetId = setId;
@@ -998,7 +943,6 @@ export const Workouts = {
         const field = event.target;
         if (!field?.dataset?.field) return;
 
-        this.resetLoadedTemplate();
         const fieldName = field.dataset.field;
 
         const row = this.plannedSession.rows.find(entry => entry.id === field.dataset.rowId);
@@ -1054,8 +998,6 @@ export const Workouts = {
         if (!field?.dataset?.field) return;
         const fieldName = field.dataset.field;
         if (fieldName === 'exerciseId') return; // selects handled by 'change'
-
-        this.resetLoadedTemplate();
 
         const row = this.plannedSession?.rows?.find(entry => entry.id === field.dataset.rowId);
         if (!row) return;
@@ -1842,7 +1784,6 @@ export const Workouts = {
     },
 
     clearPlannedSession(showMessage = false) {
-        this.resetLoadedTemplate();
         const dateInput = document.getElementById('workoutDate');
         this.plannedSession = {
             id: `session-${Date.now()}`,
@@ -1997,182 +1938,12 @@ export const Workouts = {
         window.dispatchEvent(new CustomEvent('workoutsUpdated'));
     },
 
-    // ─── Session Templates ───────────────────────────────────────────────────
-
     /**
-     * Save the current planner rows as a new session template.
-     * Asks for a name via prompt, then persists via Storage.
+     * Remap planner sets to fresh IDs under a new base
      */
-    handleSaveAsTemplate() {
-        if (!this.plannedSession || this.plannedSession.rows.length === 0) {
-            showToast('Add at least one exercise before saving as a template', 'error');
-            return;
-        }
-
-        const modal = document.getElementById('saveAsTemplateModal');
-        const input = document.getElementById('saveAsTemplateNameInput');
-        if (!modal || !input) return;
-
-        input.value = '';
-        modal.style.display = 'flex';
-        if (window.lucide) window.lucide.createIcons();
-        input.focus();
-    },
-
-    closeSaveAsTemplateModal() {
-        const modal = document.getElementById('saveAsTemplateModal');
-        const input = document.getElementById('saveAsTemplateNameInput');
-        if (modal) modal.style.display = 'none';
-        if (input) input.value = '';
-    },
-
-    async confirmSaveAsTemplate() {
-        const input = document.getElementById('saveAsTemplateNameInput');
-        const name = input ? input.value.trim() : '';
-
-        if (!name) {
-            showToast('Template name cannot be empty', 'error');
-            input?.focus();
-            return;
-        }
-
-        // Strip runtime-only planner fields (activeSetId, copyCursor, expanded, reps, weight).
-        // Templates store structure only; reps/weight are always resolved from workout history on load.
-        const rows = this.plannedSession.rows.map((row, rowIdx) => {
-            const rowId = row.id || `tpl-row-${Date.now()}-${rowIdx}`;
-            if (row.type === 'single') {
-                return {
-                    id: rowId,
-                    type: 'single',
-                    exerciseId: row.exerciseId || ''
-                };
-            } else {
-                return {
-                    id: rowId,
-                    type: 'superset',
-                    label: row.label || 'Superset',
-                    exercises: (row.exercises || []).map((item, exIdx) => ({
-                        id: item.id || `${rowId}-ex-${exIdx}`,
-                        exerciseId: item.exerciseId || ''
-                    }))
-                };
-            }
-        });
-
-        try {
-            await Storage.addSessionTemplate({ name, rows });
-            showToast(`Template "${name}" saved`, 'success');
-            this.closeSaveAsTemplateModal();
-            window.dispatchEvent(new CustomEvent('templatesUpdated'));
-        } catch (error) {
-            showToast(error.message, 'error');
-        }
-    },
-
-    populatePlannerTemplateDropdown() {
-        const select = document.getElementById('plannerTemplateSelect');
-        if (!select) return;
-
-        const currentValue = select.value;
-        const templates = Storage.getSessionTemplates();
-        select.innerHTML = '<option value="">Load template…</option>';
-
-        templates.forEach(template => {
-            const opt = document.createElement('option');
-            opt.value = template.id;
-            opt.textContent = template.name;
-            select.appendChild(opt);
-        });
-
-        // Restore current selection if valid
-        if (currentValue && select.querySelector(`option[value="${currentValue}"]`)) {
-            select.value = currentValue;
-        }
-    },
-
-    resetLoadedTemplate() {
-        const select = document.getElementById('plannerTemplateSelect');
-        if (select && select.value !== '') {
-            select.value = '';
-        }
-    },
-
-    /**
-     * Load a session template into the planner, replacing current rows.
-     * All row/set IDs are regenerated to avoid conflicts with saved drafts.
-     * @param {string} templateId
-     */
-    async loadTemplateIntoPlanner(templateId) {
-        const template = Storage.getSessionTemplateById(templateId);
-        if (!template) {
-            showToast('Template not found', 'error');
-            return;
-        }
-
-        const stamp = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-        const newRows = [];
-
-        for (const row of (template.rows || [])) {
-            if (row.type === 'single') {
-                const rowId = `row-${stamp()}`;
-                const exerciseId = row.exerciseId || '';
-                const sets = this.resolveTemplateLoadSets(exerciseId, row.sets, rowId);
-                newRows.push({
-                    id: rowId,
-                    type: 'single',
-                    exerciseId,
-                    sets,
-                    copyCursor: 1,
-                    activeSetId: null,
-                    expanded: false
-                });
-                continue;
-            }
-
-            const blockId = `ss-${stamp()}`;
-            const exercises = [];
-            for (const [idx, item] of (row.exercises || []).entries()) {
-                const itemId = `${blockId}-${String.fromCharCode(97 + idx)}`;
-                const exerciseId = item.exerciseId || '';
-                const sets = this.resolveTemplateLoadSets(exerciseId, item.sets, itemId);
-                exercises.push({
-                    id: itemId,
-                    exerciseId,
-                    sets,
-                    copyCursor: 1,
-                    activeSetId: null,
-                    expanded: false
-                });
-            }
-
-            newRows.push({
-                id: blockId,
-                type: 'superset',
-                label: row.label || 'Superset',
-                expanded: false,
-                exercises
-            });
-        }
-
-        this.plannedSession.rows = newRows;
-
-        const select = document.getElementById('plannerTemplateSelect');
-        if (select && select.querySelector(`option[value="${template.id}"]`)) {
-            select.value = template.id;
-        }
-
-        this.persistPlannerDraft();
-        this.renderPlannedSession();
-        showToast(`Template "${template.name}" loaded`, 'success');
-    },
-
-    /**
-     * Remap template sets to fresh IDs under a new base
-     */
-    remapSets(templateSets, baseId) {
-        const source = Array.isArray(templateSets) && templateSets.length > 0
-            ? templateSets
+    remapSets(plannerSets, baseId) {
+        const source = Array.isArray(plannerSets) && plannerSets.length > 0
+            ? plannerSets
             : Array.from({ length: DEFAULT_PLANNER_SET_COUNT }, () => ({}));
 
         return source.slice(0, DEFAULT_PLANNER_SET_COUNT).map((_, i) => ({
@@ -2183,8 +1954,8 @@ export const Workouts = {
         }));
     },
 
-    resolveTemplateLoadSets(exerciseId, templateSets, baseId) {
-        const fallbackSets = this.remapSets(templateSets, baseId);
+    resolvePlannerSets(exerciseId, plannerSets, baseId) {
+        const fallbackSets = this.remapSets(plannerSets, baseId);
 
         if (!exerciseId) {
             return fallbackSets;

@@ -1,4 +1,4 @@
-// Convert saved templates and edit regular/superset session groups.
+// Edit regular/superset session groups.
 
 /** Refuse replacing an unfinished session or an operation awaiting acknowledgement. */
 export function assertLayoutLoadAllowed(controller) {
@@ -7,34 +7,6 @@ export function assertLayoutLoadAllowed(controller) {
     if (['active', 'review'].includes(controller.snapshot?.session.status)) {
         throw new Error('Finish the current session before loading another layout.');
     }
-}
-
-/**
- * Convert a saved template into groups without planned set counts.
- * @param {object} template
- * @param {string[]} exerciseIds
- * @returns {Array<object>}
- */
-export function layoutFromTemplate(template, exerciseIds) {
-    if (!Array.isArray(template?.rows) || template.rows.length === 0) {
-        throw new Error('The saved plan has no exercises.');
-    }
-    const available = new Set(exerciseIds);
-    return template.rows.map(row => {
-        const ids = row.type === 'single'
-            ? [row.exerciseId]
-            : row.type === 'superset' && Array.isArray(row.exercises)
-                ? row.exercises.map(exercise => exercise.exerciseId)
-                : [];
-        if (!row.id || (row.type === 'single' && ids.length !== 1) ||
-            (row.type === 'superset' && ids.length !== 2) ||
-            !['single', 'superset'].includes(row.type) ||
-            ids.some(id => !available.has(id)) ||
-            (row.type === 'superset' && ids[0] === ids[1])) {
-            throw new Error('The saved plan has a missing or invalid exercise.');
-        }
-        return { id: row.id, type: row.type, exerciseIds: ids };
-    });
 }
 
 /**

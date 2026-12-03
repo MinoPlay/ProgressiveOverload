@@ -172,17 +172,12 @@ body {
 }
 .scroll-area::-webkit-scrollbar { width: 0; }
 
-/* ── Plan Toolbar (template picker + collapse-all) ────────────────── */
+/* ── Plan Toolbar ────────────────────────────────────────────────── */
 .plan-toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
-}
-.plan-toolbar .template-picker {
-  flex: 1;
-  min-width: 0;
-  margin-bottom: 0;
 }
 .collapse-all-btn {
   flex-shrink: 0;
@@ -200,59 +195,6 @@ body {
   white-space: nowrap;
 }
 .collapse-all-btn i { width: 16px; height: 16px; }
-
-/* ── Template Picker ─────────────────────────────────────────────── */
-.template-picker {
-  position: relative;
-  margin-bottom: 8px;
-}
-.template-btn {
-  width: 100%;
-  border: 1.5px solid var(--border);
-  background: var(--surface);
-  border-radius: 12px;
-  padding: 10px 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
-  cursor: pointer;
-}
-.template-btn i { width: 16px; height: 16px; color: var(--accent); }
-.template-btn .chev { margin-left: auto; color: var(--text3); }
-.template-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--shadow-lg);
-  padding: 6px;
-  display: none;
-  z-index: 70;
-}
-.template-menu.open { display: block; }
-.template-option {
-  width: 100%;
-  border: none;
-  background: none;
-  text-align: left;
-  padding: 10px 10px;
-  border-radius: 8px;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.template-option.active,
-.template-option:hover {
-  background: var(--surface2);
-  color: var(--accent);
-}
 
 /* ── Exercise Card ────────────────────────────────────────────────── */
 .exercise-card {
@@ -1155,16 +1097,6 @@ body {
       </div>
 
       <div class="plan-toolbar">
-        <div class="template-picker">
-          <button class="template-btn" onclick="toggleTemplateMenu(event)">
-            <i data-lucide="bookmark"></i>
-            <span id="activeTemplateLabel">No template</span>
-            <i data-lucide="chevron-down" class="chev"></i>
-          </button>
-          <div class="template-menu" id="templateMenu">
-            <!-- Template options injected dynamically -->
-          </div>
-        </div>
         <button class="collapse-all-btn" id="collapseAllBtn" onclick="toggleAllCards()" title="Collapse/expand all exercises">
           <i data-lucide="chevrons-down-up" id="collapseAllIcon"></i>
           <span id="collapseAllLabel">Collapse</span>
@@ -1486,12 +1418,12 @@ window.addEventListener('storage', (event) => {
   }
 });
 
-/* ── Parent Bridge (receive exercises + templates from parent via postMessage) ── */
+/* ── Parent Bridge (receive exercises from parent via postMessage) ── */
 const _parentExerciseMap = {}; // parentId → { name, muscle, requiresWeight, equipmentType }
 
 function _mergeParentExercises(exercises) {
   if (!Array.isArray(exercises) || !exercises.length) return;
-  // Build ID→meta lookup for template resolution
+  // Build ID→meta lookup for history session loading
   exercises.forEach(ex => { _parentExerciseMap[ex.id] = ex; });
   // Always overwrite/add exercises from parent — parent data is authoritative
   let count = 0;
@@ -1525,14 +1457,14 @@ function _mergeParentExercises(exercises) {
   refreshExerciseSelectOptions();
 }
 
-function _buildTemplateRows(tplRows) {
+function _buildSessionRows(sessionRows) {
   const rows = [];
-  (tplRows || []).forEach(row => {
+  (sessionRows || []).forEach(row => {
     if (row.type === 'single') {
       const ex = _parentExerciseMap[row.exerciseId];
       if (!ex) return;
       const isBodyweight = ex.requiresWeight === false;
-      const sets = _resolveTemplateSets(row.sets, ex, isBodyweight);
+      const sets = _resolveSessionSets(row.sets, ex, isBodyweight);
       rows.push({
         exerciseId: ex.id,
         name: ex.name,
@@ -1545,7 +1477,7 @@ function _buildTemplateRows(tplRows) {
         const ex = _parentExerciseMap[item.exerciseId];
         if (!ex) return;
         const isBodyweight = ex.requiresWeight === false;
-        const sets = _resolveTemplateSets(item.sets, ex, isBodyweight);
+        const sets = _resolveSessionSets(item.sets, ex, isBodyweight);
         supersetItems.push({ exerciseId: ex.id, name: ex.name, muscle: (ex.muscle || 'other').charAt(0).toUpperCase() + (ex.muscle || 'other').slice(1), sets });
       });
       supersetItems.forEach((item, i) => {
@@ -1557,22 +1489,7 @@ function _buildTemplateRows(tplRows) {
   return rows;
 }
 
-function _mergeParentTemplates(parentTemplates) {
-  if (!Array.isArray(parentTemplates) || !parentTemplates.length) return;
-  let added = 0;
-  parentTemplates.forEach(tpl => {
-    if (!tpl.name) return; // always overwrite — parent data is authoritative
-    const rows = _buildTemplateRows(tpl.rows);
-    if (rows.length) {
-      templates[tpl.name] = rows;
-      added++;
-    }
-  });
-  _rebuildTemplateMenu();
-  console.log(`[Session Board] Received ${parentTemplates.length} templates from parent, added ${added} new`);
-}
-
-function _resolveTemplateSets(rawSets, exercise, isBodyweight) {
+function _resolveSessionSets(rawSets, exercise, isBodyweight) {
   const lastSets = Array.isArray(exercise.lastSets) ? exercise.lastSets : [];
   if (lastSets.length) {
     return lastSets.map(s => ({
@@ -1588,14 +1505,6 @@ function _resolveTemplateSets(rawSets, exercise, isBodyweight) {
     for (let i = 0; i < 3; i++) sets.push({ reps: 8, weight: isBodyweight ? 'BW' : 20 });
   }
   return sets;
-}
-
-function _rebuildTemplateMenu() {
-  const menu = document.getElementById('templateMenu');
-  if (!menu) return;
-  const allNames = Object.keys(templates);
-  menu.innerHTML = `<button class="template-option${!activeTemplateName ? ' active' : ''}" data-template="" onclick="chooseTemplate('')">No template</button>` +
-    allNames.map(n => `<button class="template-option${n === activeTemplateName ? ' active' : ''}" data-template="${n}" onclick="chooseTemplate('${n.replace(/'/g, "\\'")}')">${n}</button>`).join('');
 }
 
 // Per-exercise workout history storage: { exerciseId: [{date, sets: [{reps, weight}]}] }
@@ -1726,16 +1635,7 @@ function _mergeParentWorkouts(feed, workouts) {
       preset.weight = String(first.weight);
     }
 
-    // Also update template entries that reference this exercise
-    Object.values(templates).forEach(exList => {
-      exList.forEach(ex => {
-        if ((ex.exerciseId || getExerciseIdByName(ex.name)) === exerciseId) {
-          ex.sets = latestSets.map(s => ({ reps: s.reps, weight: preset.bodyweight ? 'BW' : s.weight }));
-        }
-      });
-    });
-
-    // Populate last workout map so non-template adds get per-set history
+    // Populate last workout map so added exercises get per-set history
     lastWorkoutMap[exerciseId] = {
       sets: latestSets.map(s => ({ reps: s.reps, weight: preset.bodyweight ? 'BW' : s.weight })),
       timestamp: new Date(latestDate).getTime()
@@ -1961,8 +1861,6 @@ if (EMBED_MODE) {
       renderWorkoutRadars();
       // Board is now populated with real cards/values — reveal it.
       document.documentElement.classList.remove('board-loading');
-    } else if (msg.type === 'po-templates') {
-      _mergeParentTemplates(msg.templates);
     } else if (msg.type === 'po-load-session') {
       _pendingSessionRows = Array.isArray(msg.rows) ? msg.rows : null;
       applyPendingSessionLoad();
@@ -1980,8 +1878,7 @@ if (EMBED_MODE) {
       if (doneBtn) { doneBtn.textContent = 'Saved ✓'; setTimeout(() => { doneBtn.disabled = false; doneBtn.innerHTML = '<i data-lucide="send"></i> Submit Session'; lucide.createIcons(); }, 2000); }
       setTimeout(() => { if (btn.querySelector('span')) btn.querySelector('span').textContent = 'Submit Session'; }, 2000);
       if (document.getElementById('clearExercisesCheck').checked) {
-        setTemplateSelection('');
-        loadTemplate('');
+        renderSessionExercises([]);
         localStorage.removeItem(SESSION_KEY);
       }
       if (executeState.active) {
@@ -1996,10 +1893,9 @@ if (EMBED_MODE) {
       alert('Failed to save session: ' + (msg.error || 'Unknown error'));
     }
   });
-  // Request exercises + templates + workouts in case iframe loaded before parent sent them
+  // Request exercises + workouts in case iframe loaded before parent sent them
   try {
     window.parent.postMessage({ type: 'po-request-exercises' }, '*');
-    window.parent.postMessage({ type: 'po-request-templates' }, '*');
     window.parent.postMessage({ type: 'po-request-workouts' }, '*');
     window.parent.postMessage({ type: 'po-request-history-workouts' }, '*');
     window.parent.postMessage({ type: 'po-request-week-workouts' }, '*');
@@ -2035,18 +1931,6 @@ function closeNavMenu() {
   document.getElementById('navMenu').classList.remove('open');
   document.getElementById('navBackdrop').classList.remove('open');
 }
-
-function toggleTemplateMenu(event) {
-  event.stopPropagation();
-  const menu = document.getElementById('templateMenu');
-  menu.classList.toggle('open');
-}
-
-function closeTemplateMenu() {
-  document.getElementById('templateMenu').classList.remove('open');
-}
-
-let activeTemplateName = '';
 
 const _FALLBACK_EXERCISE_PRESETS = {
   'Bench Press': { muscle: 'Chest', equipment: 'barbell', reps: '4', weight: '82.5', bodyweight: false },
@@ -2208,7 +2092,7 @@ function pickExercise(exerciseId) {
     closeSessionPicker();
     return;
   }
-  addExercise(exerciseId, true, { allowDuplicate: false });
+  addExercise(exerciseId, { allowDuplicate: false });
   if (getAvailableExerciseIds().length) {
     refreshPicker();
   } else {
@@ -2508,14 +2392,6 @@ function applyCardState(cardId, cardState) {
   renderVolumeBars(card);
 }
 
-function setTemplateSelection(name) {
-  activeTemplateName = name || '';
-  document.getElementById('activeTemplateLabel').textContent = activeTemplateName || 'No template';
-  document.querySelectorAll('.template-option').forEach((option) => {
-    option.classList.toggle('active', (option.dataset.template || '') === activeTemplateName);
-  });
-}
-
 function getPlanExerciseIds() {
   return Array.from(document.querySelectorAll('#planView .exercise-card')).map((card) => card.dataset.exerciseId).filter(Boolean);
 }
@@ -2627,7 +2503,8 @@ function applySavedDesign1State() {
     saved = null;
   }
   if (!saved || typeof saved !== 'object') {
-    chooseTemplate('');
+    renderSessionExercises([]);
+    saveDesign1State();
     return;
   }
   const savedRows = Array.isArray(saved.rows) ? saved.rows : [];
@@ -2662,8 +2539,7 @@ function applySavedDesign1State() {
   };
 
   if (savedRows.length) {
-    setTemplateSelection('');
-    loadTemplate('');
+    renderSessionExercises([]);
     tickedCount = 0;
     let restoredCards = 0;
     savedRows.forEach((row) => {
@@ -2671,7 +2547,7 @@ function applySavedDesign1State() {
         const supersetCardIds = [];
         row.exercises.forEach((exerciseRow) => {
           const cardState = toCardStateFromRow(exerciseRow);
-          const cardId = addExercise(cardState.exerciseId, false, { suppressSave: true, suppressScroll: true, allowDuplicate: true, ensureThreeSets: false, silentWhenUnavailable: true });
+          const cardId = addExercise(cardState.exerciseId, { suppressSave: true, suppressScroll: true, allowDuplicate: true, ensureThreeSets: false, silentWhenUnavailable: true });
           if (!cardId) return;
           restoredCards += 1;
           applyCardState(cardId, cardState);
@@ -2691,7 +2567,7 @@ function applySavedDesign1State() {
       }
       if (row.type !== 'single') return;
       const cardState = toCardStateFromRow(row);
-      const cardId = addExercise(cardState.exerciseId, false, { suppressSave: true, suppressScroll: true, allowDuplicate: true, ensureThreeSets: false, silentWhenUnavailable: true });
+      const cardId = addExercise(cardState.exerciseId, { suppressSave: true, suppressScroll: true, allowDuplicate: true, ensureThreeSets: false, silentWhenUnavailable: true });
       if (!cardId) return;
       restoredCards += 1;
       applyCardState(cardId, cardState);
@@ -2709,14 +2585,13 @@ function applySavedDesign1State() {
   }
 
   if (savedCards.length) {
-    setTemplateSelection('');
-    loadTemplate('');
+    renderSessionExercises([]);
     tickedCount = 0;
     let restoredCards = 0;
     savedCards.forEach((cardState) => {
       // If cardState.name is an id, convert to name
       const exerciseId = cardState.exerciseId || getExerciseIdByName(cardState.name);
-      const cardId = addExercise(exerciseId, false, { suppressSave: true, suppressScroll: true, allowDuplicate: true, ensureThreeSets: false, silentWhenUnavailable: true });
+      const cardId = addExercise(exerciseId, { suppressSave: true, suppressScroll: true, allowDuplicate: true, ensureThreeSets: false, silentWhenUnavailable: true });
       if (!cardId) return;
       restoredCards += 1;
       applyCardState(cardId, { ...cardState, exerciseId });
@@ -2731,13 +2606,14 @@ function applySavedDesign1State() {
     return;
   }
 
-  chooseTemplate('');
+  renderSessionExercises([]);
+  saveDesign1State();
   if (!savedExercises.length) {
     return;
   }
   let restoredCards = 0;
   savedExercises.forEach((exerciseId) => {
-    const cardId = addExercise(exerciseId, false, { suppressSave: true, suppressScroll: true, allowDuplicate: false, silentWhenUnavailable: true });
+    const cardId = addExercise(exerciseId, { suppressSave: true, suppressScroll: true, allowDuplicate: false, silentWhenUnavailable: true });
     if (cardId) restoredCards += 1;
   });
   if (EMBED_MODE && restoredCards === 0) {
@@ -2752,19 +2628,14 @@ let _pendingSessionRows = null;
 
 function applyPendingSessionLoad() {
   if (!_pendingSessionRows || !Object.keys(_parentExerciseMap).length) return false;
-  const rows = _buildTemplateRows(_pendingSessionRows);
+  const rows = _buildSessionRows(_pendingSessionRows);
   _pendingSessionRows = null;
   if (!rows.length) return false;
   if (executeState.active) switchTab('plan');
-  setTemplateSelection('');
-  renderTemplateExercises(rows);
+  renderSessionExercises(rows);
   saveDesign1State();
   return true;
 }
-
-document.addEventListener('click', () => {
-  closeTemplateMenu();
-});
 
 /* ── Date picker ── */
 function pickDate() {
@@ -3266,13 +3137,10 @@ function renumberSets(cardId) {
 }
 
 /* ── Add Exercise ── */
-function addExercise(defaultExerciseId = null, markAsCustom = true, options = {}) {
+function addExercise(defaultExerciseId = null, options = {}) {
   const { suppressSave = false, suppressScroll = false, allowDuplicate = false, ensureThreeSets = true, silentWhenUnavailable = false } = options;
   const planView = document.getElementById('planView');
   const scrollArea = document.getElementById('scrollArea');
-  if (markAsCustom && activeTemplateName) {
-    setTemplateSelection('');
-  }
   const availableIds = getAvailableExerciseIds();
   let selectedId = defaultExerciseId;
   if (!selectedId || !getExerciseMetaById(selectedId) || (!allowDuplicate && hasExerciseInWorkout(selectedId))) {
@@ -3435,51 +3303,14 @@ function applyExercisePreset(select, cardId) {
   applyExercisePresetById(select.value, cardId);
 }
 
-/* ── Load Template ── */
-// Template data — in embed mode start empty, parent data populates via bridge
-const _FALLBACK_TEMPLATES = {
-  'Push Day A': [
-    { exerciseId: 'bench_press', name: 'Bench Press', muscle: 'Chest', sets: [ { reps: 4, weight: 80 }, { reps: 4, weight: 82.5 }, { reps: 3, weight: 82.5 } ] },
-    { exerciseId: 'overhead_press', name: 'Overhead Press', muscle: 'Shoulders', sets: [ { reps: 5, weight: 50 }, { reps: 5, weight: 50 }, { reps: 4, weight: 50 } ] },
-    { exerciseId: 'tricep_dips', name: 'Tricep Dips', muscle: 'Triceps', sets: [ { reps: 10, weight: 'BW' }, { reps: 10, weight: 'BW' }, { reps: 8, weight: 'BW' } ] }
-  ],
-  'Pull Day B': [
-    { exerciseId: 'pull_ups', name: 'Pull Ups', muscle: 'Back', sets: [ { reps: 8, weight: 'BW' }, { reps: 7, weight: 'BW' }, { reps: 6, weight: 'BW' } ] },
-    { exerciseId: 'barbell_row', name: 'Barbell Row', muscle: 'Back', sets: [ { reps: 8, weight: 60 }, { reps: 8, weight: 62.5 }, { reps: 7, weight: 62.5 } ] },
-    { exerciseId: 'bicep_curl', name: 'Bicep Curl', muscle: 'Biceps', sets: [ { reps: 10, weight: 12 }, { reps: 10, weight: 12 }, { reps: 8, weight: 14 } ] }
-  ],
-  'Leg Day': [
-    { exerciseId: 'squat', name: 'Squat', muscle: 'Legs', sets: [ { reps: 5, weight: 100 }, { reps: 5, weight: 105 }, { reps: 4, weight: 105 } ] },
-    { exerciseId: 'leg_press', name: 'Leg Press', muscle: 'Legs', sets: [ { reps: 10, weight: 180 }, { reps: 10, weight: 180 }, { reps: 8, weight: 200 } ] },
-    { exerciseId: 'calf_raise', name: 'Calf Raise', muscle: 'Legs', sets: [ { reps: 15, weight: 40 }, { reps: 15, weight: 40 }, { reps: 12, weight: 45 } ] }
-  ],
-  'Full Body': [
-    { exerciseId: 'deadlift', name: 'Deadlift', muscle: 'Back', sets: [ { reps: 5, weight: 120 }, { reps: 5, weight: 120 }, { reps: 4, weight: 125 } ] },
-    { exerciseId: 'bench_press', name: 'Bench Press', muscle: 'Chest', sets: [ { reps: 4, weight: 80 }, { reps: 4, weight: 82.5 }, { reps: 3, weight: 82.5 } ] },
-    { exerciseId: 'squat', name: 'Squat', muscle: 'Legs', sets: [ { reps: 5, weight: 100 }, { reps: 5, weight: 105 }, { reps: 4, weight: 105 } ] }
-  ]
-};
-
-const templates = EMBED_MODE ? {} : JSON.parse(JSON.stringify(_FALLBACK_TEMPLATES));
-
-function chooseTemplate(name) {
-  setTemplateSelection(name);
-  closeTemplateMenu();
-  loadTemplate(activeTemplateName);
-  saveDesign1State();
-}
-
-function loadTemplate(name) {
-  renderTemplateExercises(templates[name]);
-}
-
-function renderTemplateExercises(templateExercises) {
+/* ── Render session exercises for History Load and draft restoration ── */
+function renderSessionExercises(sessionExercises) {
   tickedCount = 0;
   updateSubmit();
   // Remove existing cards
   const planView = document.getElementById('planView');
   planView.querySelectorAll('.exercise-card').forEach(card => card.remove());
-  if (!templateExercises) {
+  if (!sessionExercises) {
     refreshLinkButtons();
     updateLinkVisuals();
     enhanceRepsControls(planView);
@@ -3487,7 +3318,7 @@ function renderTemplateExercises(templateExercises) {
     return;
   }
   // Add new cards
-  templateExercises.forEach((ex, idx) => {
+  sessionExercises.forEach((ex, idx) => {
     const exerciseId = ex.exerciseId || getExerciseIdByName(ex.name);
     const meta = getExerciseMetaById(exerciseId);
     const exerciseName = meta?.name || ex.name;
@@ -3531,9 +3362,9 @@ function renderTemplateExercises(templateExercises) {
     card.dataset.bodyweight = meta?.bodyweight ? '1' : '0';
     planView.appendChild(card);
   });
-  templateExercises.forEach((ex, idx) => {
+  sessionExercises.forEach((ex, idx) => {
     if (!ex._linkedToNext) return;
-    const nextEx = templateExercises[idx + 1];
+    const nextEx = sessionExercises[idx + 1];
     if (!nextEx) return;
     const thisId = 'card-' + (ex.exerciseId || getExerciseIdByName(ex.name));
     const nextId = 'card-' + (nextEx.exerciseId || getExerciseIdByName(nextEx.name));
@@ -3552,7 +3383,6 @@ function renderTemplateExercises(templateExercises) {
   refreshAllVolumeBars();
   lucide.createIcons();
 }
-_rebuildTemplateMenu();
 ensureDesign1SharedStateListener();
 applySavedDesign1State();
 refreshExerciseIcons();

@@ -142,34 +142,3 @@ export function ascendSessionFromSnapshot(snapshot) {
         workouts: snapshot.workouts.map(workoutFromRow)
     };
 }
-
-/**
- * Map a session template to a Supabase row.
- * @param {object} template
- * @param {string} userId
- * @returns {object}
- */
-export function templateToRow(template, userId) {
-    const knownFields = new Set(['id', 'name', 'rows']);
-    return {
-        user_id: userId,
-        id: template.id,
-        name: template.name,
-        rows: template.rows || [],
-        extra_fields: extraFields(template, knownFields)
-    };
-}
-
-/**
- * Map a Supabase template row to the app shape.
- * @param {object} row
- * @returns {object}
- */
-export function templateFromRow(row) {
-    return {
-        ...(row.extra_fields || {}),
-        id: row.id,
-        name: row.name,
-        rows: row.rows || []
-    };
-}

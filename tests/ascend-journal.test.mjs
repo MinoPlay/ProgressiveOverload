@@ -205,16 +205,13 @@ test('unresolved day reuse is blocked with an inline recovery instruction', asyn
 
 test('day actions directly send layout-only groups to the caller', async t => {
     let loaded;
-    let saved;
     const { body, root, view } = journalFixture(t, {
-        onLoadLayout: (groups, warnings) => { loaded = { groups, warnings }; },
-        onSavePlan: groups => { saved = groups; }
+        onLoadLayout: (groups, warnings) => { loaded = { groups, warnings }; }
     });
     view.render();
     await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
     assert.equal(loaded, undefined);
     assert.equal(findNodes(body, node => node.textContent === 'Review day layout').length, 0);
-    assert.equal(saved, undefined);
     await findNodes(body, node => node.tagName === 'button' && node.attributes['aria-label'] === 'Load')[0].click();
     assert.equal(loaded.groups.length, 1);
     assert.deepEqual(loaded.groups[0].exerciseIds, ['press']);
@@ -298,12 +295,10 @@ test('day details join valid superset pairs without joining different sessions',
     assert.equal(findNodes(body, node => node.tagName === 'li').length, 4);
 });
 
-test('Save directly opens the existing plan flow without copying saved values', async t => {
-    let saved;
-    const { body, root, view } = journalFixture(t, { onSavePlan: groups => { saved = groups; } });
+test('day details offer history loading without saved-plan actions', async t => {
+    const { body, root, view } = journalFixture(t, { onLoadLayout: () => {} });
     view.render();
     await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
-    await findNodes(body, node => node.tagName === 'button' && node.attributes['aria-label'] === 'Save as plan')[0].click();
-    assert.deepEqual(saved.map(group => group.exerciseIds), [['press']]);
-    assert.deepEqual(Object.keys(saved[0]).sort(), ['exerciseIds', 'id', 'type']);
+    const actions = findNodes(body, node => node.tagName === 'button').map(node => node.attributes['aria-label'] || node.textContent);
+    assert.deepEqual(actions, ['Close dialog', 'Load', 'Cancel']);
 });

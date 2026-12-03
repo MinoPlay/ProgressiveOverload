@@ -108,6 +108,16 @@ export const Storage = {
     },
 
     /**
+     * Delete an unfinished Ascend session and its logged sets.
+     * @param {string} sessionId
+     * @param {number} revision
+     * @returns {Promise<void>}
+     */
+    async deleteAscendSession(sessionId, revision) {
+        return SupabaseAPI.deleteAscendSession(sessionId, revision);
+    },
+
+    /**
      * Preview historical progression without changing workout or award data.
      * @returns {Promise<object>}
      */

@@ -526,3 +526,29 @@ test('refresh does not silently move a pending set into a changed superset', asy
     await assert.rejects(controller.refreshPending(), /session or exercise changed/i);
     assert.equal((await journal.get('ascend:main:user-1')).request.requestId, 'set-1');
 });
+
+test('deleting an unfinished session retries durably and clears its local draft', async () => {
+    const journal = createJournal();
+    const storage = createStorage(journal);
+    const deleted = [];
+    let failOnce = true;
+    storage.deleteAscendSession = async (sessionId, revision) => {
+        assert.ok(await journal.get('ascend:main:user-1'), 'delete must be durable before sending');
+        if (failOnce) {
+            failOnce = false;
+            throw new Error('Connection lost');
+        }
+        deleted.push([sessionId, revision]);
+    };
+    const controller = createSessionController({ storage, journal, userId: 'user-1' });
+    await controller.load();
+    await controller.saveRow('press', controller.getRows('press')[0].id, { reps: '5' });
+    await assert.rejects(controller.deleteSession(), /Connection lost/);
+    assert.equal(controller.pending.kind, 'delete');
+    await controller.retryPending();
+    assert.deepEqual(deleted, [['session-1', 1]]);
+    assert.equal(controller.snapshot, null);
+    assert.equal(controller.pending, null);
+    assert.equal(await journal.get('ascend:main:user-1:draft:session-1'), null);
+    await assert.rejects(controller.deleteSession(), /Only an unfinished session/);
+});

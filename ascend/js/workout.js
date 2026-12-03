@@ -323,6 +323,14 @@ export function createTrainingView({
                 layoutEditSubmitted = false;
                 groups = [];
             }));
+            plannerActions.append(artAction('remove', 'Delete session', async () => {
+                if (!window.confirm('Delete this session and all sets logged in it?')) return;
+                await controller.deleteSession();
+                editingSession = false;
+                layoutEditSubmitted = false;
+                groups = [];
+                groupIndex = 0;
+            }, 'training-icon library-danger'));
             root.append(plannerActions);
             return;
         }

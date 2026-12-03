@@ -252,6 +252,14 @@ export function createSessionController({
             await this.transition('finish');
         },
 
+        /** Delete the unfinished session together with its logged sets. */
+        async deleteSession() {
+            if (!['active', 'review'].includes(this.snapshot?.session.status)) {
+                throw new Error('Only an unfinished session can be deleted.');
+            }
+            await this.transition('delete');
+        },
+
         async transition(kind) {
             this.assertReady();
             if (!this.snapshot) throw new Error('A session is required.');
@@ -404,6 +412,12 @@ export function createSessionController({
                         this.undoTarget = null;
                         await this.persistDraft();
                     }
+                } else if (kind === 'delete') {
+                    await storage.deleteAscendSession(request.sessionId, request.revision);
+                    await journal.remove(`${journalKey}:draft:${request.sessionId}`);
+                    this.snapshot = null;
+                    this.drafts = {};
+                    this.undoTarget = null;
                 } else {
                     const methods = {
                         review: 'reviewAscendSession',

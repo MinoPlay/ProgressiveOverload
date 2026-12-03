@@ -172,6 +172,21 @@ export const SupabaseAPI = {
     },
 
     /**
+     * Delete an unfinished session and the sets logged in it.
+     * @param {string} sessionId
+     * @param {number} revision
+     * @returns {Promise<void>}
+     */
+    async deleteAscendSession(sessionId, revision) {
+        const client = await getSupabaseClient();
+        const { error } = await client.rpc('ascend_delete_session', {
+            p_session_id: sessionId,
+            p_revision: revision
+        });
+        if (error) this._throw(error);
+    },
+
+    /**
      * Preview historical progression and legacy-day changes without writing data.
      * @returns {Promise<object>}
      */

@@ -302,7 +302,7 @@ test('planner actions share one bottom group and saved-plan actions are absent t
     };
     view.render();
     assert.equal(controls('Save as plan').length, 0);
-    await controls('Replace session layout')[0].click();
+    view.editSession();
     assert.equal(controls('Save as plan').length, 0);
     assert.equal(controls('Apply changes').length, 1);
 });
@@ -481,23 +481,77 @@ test('planner groups put layout controls in the header and replacement on each e
     }
 });
 
-test('active and review layout editing use the replacement artwork without changing the edit flow', async t => {
+test('editSession opens layout editing for active and review sessions without discarding open edits', async t => {
     const { root, view, controller, controls } = await fixture(t);
+    view.editSession();
+    assert.equal(controls('Apply changes').length, 0);
     for (const status of ['active', 'review']) {
         controller.snapshot = {
             session: { status, id: 'active', date: '2026-12-01', layout },
             goals: [{ exerciseId: 'press', goalVolume: null }], workouts: []
         };
         view.render();
-        const edit = controls('Replace session layout')[0];
-        assert.equal(edit.ownText, '');
-        assert.match(edit.children[0].src, /\/controls\/swap\.png$/);
-        await edit.click();
+        assert.equal(controls('Replace session layout').length, 0);
+        assert.equal(controls('Apply changes').length, 0);
+        view.editSession();
         assert.equal(find(root, node => node.className === 'planner-exercise-title').length, 1);
-        assert.equal(controls('Apply changes').length, 1);
+        await controls('Remove group')[0].click();
+        view.editSession();
+        assert.equal(find(root, node => node.className === 'planner-exercise-title').length, 0);
         await controls('Cancel')[0].click();
         assert.equal(controller.snapshot.session.status, status);
+        assert.deepEqual(controller.snapshot.session.layout, layout);
     }
+    controller.pending = { kind: 'log' };
+    view.editSession();
+    assert.equal(controls('Apply changes').length, 0);
+});
+
+test('active logging is compact and the exercise name opens the latest 10 dates of history', async t => {
+    const plannedLayout = [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }];
+    const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }];
+    const history = [
+        { exerciseId: 'press', sessionId: 'a', date: '2026-11-20', sequence: 2, reps: 18, weight: 35 },
+        { exerciseId: 'press', sessionId: 'a', date: '2026-11-20', sequence: 1, reps: 20, weight: 30 },
+        { exerciseId: 'press', sessionId: 'a', date: '2026-11-20', sequence: 3, reps: 15, weight: 22.5 },
+        { exerciseId: 'press', sessionId: 'b', date: '2026-11-21', sequence: 1, reps: 10, weight: 0 },
+        ...Array.from({ length: 10 }, (_, index) => ({
+            exerciseId: 'press', sessionId: `old-${index}`, date: `2026-10-${String(index + 10)}`, sequence: 1, reps: 5, weight: 10
+        })),
+        { exerciseId: 'press', sessionId: 'active', date: '2026-12-01', sequence: 1, reps: 1, weight: 1 },
+        { exerciseId: 'press', sessionId: 'future', date: '2026-12-02', sequence: 1, reps: 1, weight: 1 },
+        { exerciseId: 'pull', sessionId: 'a', date: '2026-11-20', sequence: 1, reps: 20, weight: null },
+        { exerciseId: 'pull', sessionId: 'a', date: '2026-11-20', sequence: 2, reps: 14, weight: null }
+    ];
+    let status = 'loading';
+    const { root, body, view, controller, controls } = await fixture(t, {
+        plannedLayout, catalog,
+        trainingOptions: { getHistoryWorkouts: () => history, getHistoryStatus: () => status }
+    });
+    status = 'ready';
+    controller.snapshot = {
+        session: { id: 'active', status: 'active', date: '2026-12-01', layout: plannedLayout },
+        goals: [{ exerciseId: 'press', goalVolume: null }, { exerciseId: 'pull', goalVolume: null }], workouts: []
+    };
+    view.render();
+    assert.doesNotMatch(root.textContent, /Superset|Exercise|SUPERSET|EXERCISE|Reps|kg |Log|History/);
+    assert.equal(find(root, node => node.className === 'set-number').length, 0);
+    assert.equal(find(root, node => node.tagName === 'input')[0].attributes['aria-label'], 'Press set 1 reps');
+    const rows = () => find(body, node => node.className === 'exercise-history-row').map(node => node.textContent);
+    status = 'loading';
+    await controls('Press history')[0].click();
+    assert.match(body.textContent, /Loading history/);
+    status = 'ready';
+    view.render();
+    assert.deepEqual(rows(), [
+        '[2026-11-21] 10x0',
+        '[2026-11-20] 20x30 18x35 15x22.5',
+        ...Array.from({ length: 8 }, (_, index) => `[2026-10-${19 - index}] 5x10`)
+    ]);
+    view.dispose();
+    assert.equal(rows().length, 0);
+    await controls('Pull-ups history')[0].click();
+    assert.deepEqual(rows(), ['[2026-11-20] 20x 14x']);
 });
 
 test('completion opens one saved-session summary after acknowledgement and Continue clears the planner', async t => {

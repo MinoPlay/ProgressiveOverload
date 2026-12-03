@@ -389,13 +389,12 @@ h2 {
 .legacy-review ul { display: grid; gap: 4px; max-height: 150px; overflow-y: auto; margin: 0 0 8px; padding-left: 18px; color: var(--ink); font: 10px Consolas, monospace; }
 .legacy-review .training-button { width: 100%; }
 
-.training-heading h1, .training-session-heading h1 {
+.training-heading h1 {
     font-size: clamp(24px, 7vw, 36px);
     line-height: 1;
 }
 
 .training-session-heading .eyebrow { margin-bottom: 5px; }
-.training-session-heading h1 { margin-bottom: 4px; }
 .session-status { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .session-overall { color: var(--lilac); font: 9px Consolas, monospace; text-align: right; }
 .app-view:has(#training-view:not([hidden])) .system-ribbon { display: none; }
@@ -415,7 +414,6 @@ h2 {
 }
 .session-step[aria-current="step"] { border-color: var(--lilac); background: rgb(182 160 255 / 10%); color: var(--ink); }
 .session-step strong { font-size: 10px; font-weight: 500; overflow-wrap: anywhere; }
-.session-step small { margin-top: 2px; font: 8px Consolas, monospace; }
 .planner-actions { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .planner-bottom-actions { justify-content: center; align-items: center; flex-wrap: wrap; margin: 10px 0 0; }
 .planner-secondary { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
@@ -550,30 +548,19 @@ button.art-button.planner-replace {
 .training-panel-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .training-label { color: var(--lilac); font: 10px Consolas, monospace; }
 .training-panel h2 { margin: 0; overflow-wrap: anywhere; font-size: 15px; }
+.training-name { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.training-name:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .goal-compact { flex: 0 0 auto; max-width: 48%; text-align: right; overflow-wrap: anywhere; }
 .goal-compact strong { display: block; color: var(--cyan); font: 700 21px Bahnschrift, "Arial Narrow", sans-serif; }
 .goal-compact small { display: block; color: var(--muted); font: 10px Consolas, monospace; }
-.training-tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); }
-.training-tab {
-    min-height: 44px;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: transparent;
-    color: var(--muted);
-    font-size: 11px;
-    cursor: pointer;
-}
-.training-tab[aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); }
-.training-set-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) 44px; align-items: end; gap: 6px; margin-top: 6px; }
-.training-set-row.is-bodyweight { grid-template-columns: 20px minmax(0, 1fr) 44px; }
-.set-number { align-self: center; padding-top: 14px; color: var(--muted); font: 12px Consolas, monospace; }
+.training-set-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; align-items: center; gap: 6px; margin-top: 6px; }
+.training-set-row.is-bodyweight { grid-template-columns: minmax(0, 1fr) 44px; }
 .session-undo, .session-edit-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .session-undo span { min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
 .session-edit-actions > * { flex: 1; }
 .training-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .training-announcement:empty { display: none; }
-.set-field { min-width: 0; color: var(--muted); font-size: 10px; text-align: center; }
-.set-field span { display: block; margin-bottom: 4px; }
+.set-field { min-width: 0; }
 .set-input {
     width: 100%;
     min-width: 0;
@@ -592,7 +579,6 @@ button.art-button.planner-replace {
     width: 100%;
     min-height: 44px;
     place-items: center;
-    margin-top: 5px;
     border: 1px solid var(--lilac);
     background: rgb(182 160 255 / 15%);
     color: #e4d8ff;
@@ -602,8 +588,7 @@ button.art-button.planner-replace {
 .training-log:focus-visible { clip-path: none; }
 .system-glyph { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .training-set-count { margin: 6px 0 0; color: var(--muted); font-size: 10px; text-align: center; }
-.training-history { max-height: 130px; overflow-y: auto; color: var(--muted); font-size: 11px; }
-.training-history p { margin: 8px 0; }
+.exercise-history-row { margin: 4px 0; overflow-x: auto; white-space: nowrap; font: 12px Consolas, monospace; }
 .ascend-dialog {
     width: min(94vw, 600px);
     max-height: 88dvh;
@@ -766,9 +751,6 @@ button.art-button.planner-replace {
 .week-toggle:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .week-overview .analytics-chart { height: 210px; }
 summary { cursor: pointer; min-height: 32px; align-content: center; }
-.previous-training { font-size: 10px; overflow-wrap: anywhere; }
-.previous-training h3 { margin: 12px 0 6px; font-size: 12px; }
-.previous-training p { margin: 4px 0; }
 .exercise-progression { margin: 8px 0; }
 .progression-caption { margin: 5px 0 0; color: var(--muted); font: 10px Consolas, monospace; }
 .app-preferences { display: grid; gap: 8px; margin-top: 12px; }

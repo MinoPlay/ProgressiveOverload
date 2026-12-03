@@ -540,6 +540,7 @@ document.getElementById('sign-out').addEventListener('click', async () => {
 document.querySelectorAll('[data-screen]').forEach(button => {
     button.addEventListener('click', () => {
         renderScreen(button.dataset.screen);
+        if (button.dataset.screen === 'training') state.trainingView?.editSession();
         if (['training', 'journal'].includes(button.dataset.screen)) loadJournal();
         if (button.dataset.screen === 'library') renderLibrary();
         if (['system', 'achievements'].includes(button.dataset.screen)) loadProgression();

@@ -29,7 +29,7 @@ function glyph(direction) {
 /**
  * Create the training screen.
  * @param {object} options
- * @returns {{render: Function, loadLayout: Function, dispose: Function}}
+ * @returns {{render: Function, loadLayout: Function, editSession: Function, dispose: Function}}
  */
 export function createTrainingView({
     root,
@@ -52,10 +52,10 @@ export function createTrainingView({
     let groupIndex = 0;
     let editingSession = false;
     let layoutEditSubmitted = false;
-    const tabs = {};
     let error = '';
     let restored = false;
     let completionDialog = null;
+    let historyDialog = null;
     let focusRowId = null;
     let focusTarget = null;
     let announcement = '';
@@ -347,7 +347,6 @@ export function createTrainingView({
 
     function createInput(exercise, row, setNumber, field, labelText) {
         const label = element('label', 'set-field');
-        label.append(element('span', '', labelText));
         const input = element('input', 'set-input');
         input.type = 'number';
         input.inputMode = field === 'reps' ? 'numeric' : 'decimal';
@@ -380,10 +379,9 @@ export function createTrainingView({
         const panel = element('article', 'training-panel');
         const header = element('div', 'training-panel-header');
         const title = element('div', 'training-panel-title');
-        title.append(
-            ...[createExerciseThumb(exercise)].filter(Boolean),
-            element('h2', '', exercise.name)
-        );
+        const name = element('h2');
+        name.append(button(exercise.name, 'training-name', () => openHistory(exercise), `${exercise.name} history`));
+        title.append(...[createExerciseThumb(exercise)].filter(Boolean), name);
         const percentage = progress.percent === null ? '—' : `${Math.round(progress.percent)}%`;
         const sigil = element('div', 'goal-compact');
         sigil.setAttribute('role', 'progressbar');
@@ -403,50 +401,6 @@ export function createTrainingView({
         header.append(title, sigil);
         panel.append(header);
 
-        const tabBar = element('div', 'training-tabs');
-        ['log', 'history'].forEach(name => {
-            const tab = button(name === 'log' ? 'Log' : 'History', 'training-tab', () => run(() => {
-                tabs[exerciseId] = name;
-            }));
-            tab.setAttribute('aria-pressed', String((tabs[exerciseId] || 'log') === name));
-            tabBar.append(tab);
-        });
-        panel.append(tabBar);
-        if (tabs[exerciseId] === 'history') {
-            const history = element('div', 'training-history');
-            history.append(element('p', '', goal.baselineDate ? `Previous goal: ${goal.baselineDate}` : 'No previous goal'));
-            if (!sets.length) history.append(element('p', '', 'No sets logged in this session.'));
-            sets.forEach((set, setIndex) => {
-                history.append(element('p', '', `Set ${setIndex + 1}: ${set.reps} × ${set.weight === null ? 'BW' : `${set.weight} kg`}`));
-            });
-            panel.append(history);
-            renderPreviousTraining(panel, exercise);
-            return panel;
-        }
-
-        function renderPreviousTraining(panel, exercise) {
-            const previous = previousWorkouts().filter(set => set.exerciseId === exercise.id);
-            const days = new Map();
-            previous.forEach(set => {
-                if (!days.has(set.date)) days.set(set.date, []);
-                days.get(set.date).push(set);
-            });
-            const details = element('div', 'previous-training');
-            details.append(element('h3', '', 'Previous training'));
-            const recent = [...days.entries()].sort(([a], [b]) => b.localeCompare(a)).slice(0, 10);
-            if (!recent.length) details.append(element('p', 'muted', 'No previous training saved.'));
-            recent.forEach(([date, savedSets]) => {
-                const day = element('details');
-                const { total, metric } = calculateVolume(exercise, savedSets);
-                day.append(element('summary', '', `${date} · ${total.toLocaleString()} ${metric === 'reps' ? 'reps' : 'kg·reps'}`));
-                savedSets.sort((a, b) => (a.sequence || 0) - (b.sequence || 0)).forEach(set => {
-                    day.append(element('p', '', `${set.reps} × ${set.weight === null ? 'BW' : `${set.weight} kg`}`));
-                });
-                details.append(day);
-            });
-            panel.append(details);
-        }
-
         if (!controller.drafts[exerciseId]?.rows && getHistoryStatus() !== 'ready') {
             panel.append(element('p', 'muted', getHistoryStatus() === 'error'
                 ? `Could not load previous sets: ${getHistoryError()}` : 'Loading previous sets…'));
@@ -458,7 +412,6 @@ export function createTrainingView({
             if (row.workoutId) return;
             const fields = element('div', 'training-set-row');
             if (!exercise.requiresWeight) fields.classList.add('is-bodyweight');
-            fields.append(element('span', 'set-number', String(rowIndex + 1)));
             const reps = createInput(exercise, row, rowIndex + 1, 'reps', 'Reps');
             fields.append(reps.label);
             let weight = null;
@@ -497,6 +450,46 @@ export function createTrainingView({
         const latest = previous[0];
         return previous.filter(set => set.date === latest.date && set.sessionId === latest.sessionId)
             .sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
+    }
+
+    function renderHistory() {
+        const { exercise, body } = historyDialog;
+        body.replaceChildren();
+        const status = getHistoryStatus();
+        if (status !== 'ready') {
+            body.append(element('p', 'muted', status === 'error'
+                ? `Could not load history: ${getHistoryError()}` : 'Loading history…'));
+            if (status === 'error') body.append(button('Retry history', 'training-button', onRetryHistory));
+            return;
+        }
+        const days = new Map();
+        previousWorkouts().filter(set => set.exerciseId === exercise.id).forEach(set => {
+            if (!days.has(set.date)) days.set(set.date, []);
+            days.get(set.date).push(set);
+        });
+        const recent = [...days.entries()].sort(([a], [b]) => b.localeCompare(a)).slice(0, 10);
+        if (!recent.length) {
+            body.append(element('p', 'muted', 'No previous training saved.'));
+            return;
+        }
+        const list = element('div', 'exercise-history');
+        recent.forEach(([date, sets]) => {
+            const values = sets.sort((a, b) => (a.sequence || 0) - (b.sequence || 0))
+                .map(set => `${set.reps}x${set.weight ?? ''}`);
+            list.append(element('p', 'exercise-history-row', `[${date}] ${values.join(' ')}`));
+        });
+        body.append(list);
+    }
+
+    function openHistory(exercise) {
+        const { dialog, body } = openDialog(exercise.name);
+        historyDialog = { dialog, body, exercise };
+        renderHistory();
+    }
+
+    function closeHistory() {
+        if (historyDialog?.dialog.open) historyDialog.dialog.close();
+        historyDialog = null;
     }
 
     function renderWeekSummary() {
@@ -573,13 +566,7 @@ export function createTrainingView({
         } else {
             status.append(element('span', 'session-overall', 'ESTABLISHING BASELINES'));
         }
-        status.append(artAction('swap', 'Replace session layout', () => {
-            groups = structuredClone(session.layout);
-            editingSession = true;
-        }));
-        const title = element('h1', '', group.type === 'superset' ? 'Superset' : 'Exercise');
-        title.id = 'training-title';
-        top.append(status, title);
+        top.append(status);
         root.append(top);
         const flow = element('div', 'session-flow');
         flow.setAttribute('role', 'group');
@@ -588,7 +575,7 @@ export function createTrainingView({
             const names = item.exerciseIds.map(id => exerciseById(id).name);
             const step = action('', () => { groupIndex = index; }, `Group ${index + 1}: ${names.join(' and ')}`, 'session-step');
             if (index === groupIndex) step.setAttribute('aria-current', 'step');
-            step.append(element('strong', '', names.join(' + ')), element('small', '', item.type === 'superset' ? 'SUPERSET' : 'EXERCISE'));
+            step.append(element('strong', '', names.join(' + ')));
             flow.append(step);
         });
         root.append(flow);
@@ -604,7 +591,6 @@ export function createTrainingView({
                 await controller.undoSet();
                 const index = controller.snapshot.session.layout.findIndex(item => item.exerciseIds.includes(target.exerciseId));
                 if (index >= 0) groupIndex = index;
-                tabs[target.exerciseId] = 'log';
                 focusRowId = target.rowId;
                 announcement = 'Set restored.';
             }, 'Undo last set'));
@@ -635,7 +621,7 @@ export function createTrainingView({
     }
 
     function renderReview() {
-        const { session, workouts } = controller.snapshot;
+        const { workouts } = controller.snapshot;
         heading('FINAL GROUP COMPLETE', 'Review session');
         const list = element('div', 'review-list');
         if (!workouts.length) list.append(element('p', 'empty-note', 'No sets logged. An empty session earns no XP.'));
@@ -646,10 +632,6 @@ export function createTrainingView({
             ));
         });
         root.append(list);
-        root.append(artAction('swap', 'Replace session layout', () => {
-            groups = structuredClone(session.layout);
-            editingSession = true;
-        }));
         root.append(action('Finish session', () => controller.finish(), null, 'button button-primary'));
         root.append(action('Return to training', () => controller.returnToTraining(), null, 'training-secondary'));
     }
@@ -787,6 +769,16 @@ export function createTrainingView({
             focusTarget.focus();
             focusRowId = null;
         }
+        if (historyDialog?.dialog.open) renderHistory();
+    }
+
+    /** Open the session layout editor for an active or review session without discarding an open edit. */
+    function editSession() {
+        const status = controller.snapshot?.session.status;
+        if (editingSession || controller.busy || controller.pending || !['active', 'review'].includes(status)) return;
+        groups = structuredClone(controller.snapshot.session.layout);
+        editingSession = true;
+        render();
     }
 
     async function loadLayout(layout, warnings = []) {
@@ -807,9 +799,10 @@ export function createTrainingView({
     }
 
     return {
-        render, loadLayout,
+        render, loadLayout, editSession,
         dispose: () => {
             charts.dispose();
+            closeHistory();
             if (completionDialog?.open) completionDialog.close();
         }
     };

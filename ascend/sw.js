@@ -2,7 +2,7 @@ importScripts('../js/deploy-env.js');
 
 const DEPLOY_ID = DeployEnv.currentDeployId();
 const DEPLOY_KEY = DEPLOY_ID ? `preview-${DEPLOY_ID}` : 'main';
-const CACHE_VERSION = 'v62';
+const CACHE_VERSION = 'v63';
 const STATIC_CACHE = `ascend-${DEPLOY_KEY}-static-${CACHE_VERSION}`;
 const STATIC_SHELL = [
     './index.html',
@@ -53,7 +53,7 @@ const STATIC_SHELL = [
     './assets/controls/journal.png',
     './assets/controls/library.png',
     './assets/controls/system.png',
-    './assets/controls/achievements.svg',
+    './assets/controls/achievements.png',
     './assets/achievements/crests.svg',
     './assets/controls/arrow-up.png',
     './assets/controls/arrow-down.png',
@@ -66,6 +66,8 @@ const STATIC_SHELL = [
     './assets/controls/superset.png',
     './assets/controls/remove.png',
     './assets/controls/save.png',
+    './assets/controls/cancel.png',
+    './assets/controls/confirm.png',
     './assets/controls/clear.png',
     '../js/config.js',
     '../js/storage.js',

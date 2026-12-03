@@ -135,7 +135,7 @@ test('eligible titles equip and clear using category IDs and details restore foc
     assert.match(root.textContent, /Title · Iron resolve/);
     await find(document.body, node => node.tagName === 'button' && node.ownText === 'Clear title')[0].click();
     assert.deepEqual(changes, ['training', null]);
-    await find(document.body, node => node.tagName === 'button' && node.ownText === 'Close')[0].click();
+    await find(document.body, node => node.tagName === 'button' && node.attributes['aria-label'] === 'Close dialog')[0].click();
     assert.equal(document.activeElement.tagName, 'button');
     assert.match(document.activeElement.textContent, /Strong start/);
 });

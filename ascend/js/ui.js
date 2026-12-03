@@ -48,16 +48,14 @@ export function iconButton(icon, label, className, handler) {
 }
 
 /** Open a native modal, restoring focus and removing its DOM on close. */
-export function openDialog(title, closeIcon) {
+export function openDialog(title) {
     const dialog = element('dialog', 'ascend-dialog');
     const heading = element('h2', '', title);
     heading.id = `dialog-${crypto.randomUUID()}`;
     dialog.setAttribute('aria-labelledby', heading.id);
     const close = () => dialog.close();
     const header = element('div', 'dialog-heading');
-    header.append(heading, closeIcon ?
-        iconButton(closeIcon, 'Close dialog', 'training-icon', close) :
-        button('Close', 'training-button', close, 'Close dialog'));
+    header.append(heading, iconButton('cancel', 'Close dialog', 'training-icon', close));
     const body = element('div', 'dialog-body');
     dialog.append(header, body);
     dialog.addEventListener('click', event => {
@@ -83,8 +81,8 @@ export function confirmRemoval({ title, message, onConfirm, onChanged, notify })
     const error = element('p', 'training-error');
     error.setAttribute('role', 'alert');
     const actions = element('div', 'library-actions');
-    const cancel = button('Cancel', 'training-button', close);
-    const remove = iconButton('remove', 'Delete', 'training-icon library-danger', async () => {
+    const cancel = iconButton('cancel', 'Cancel', 'training-icon', close);
+    const remove = iconButton('confirm', 'Delete', 'training-icon library-danger', async () => {
         remove.disabled = true;
         cancel.disabled = true;
         error.textContent = '';

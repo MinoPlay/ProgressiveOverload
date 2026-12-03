@@ -312,13 +312,13 @@ export function createTrainingView({
         }
         plannerActions.classList.add('planner-bottom-actions');
         if (isEditing) {
-            plannerActions.append(artAction('save', 'Apply changes', async () => {
+            plannerActions.append(artAction('confirm', 'Apply changes', async () => {
                 layoutEditSubmitted = true;
                 await controller.editLayout(groups);
                 editingSession = false;
                 layoutEditSubmitted = false;
             }, 'training-primary-art'));
-            plannerActions.append(artAction('remove', 'Cancel', () => {
+            plannerActions.append(artAction('cancel', 'Cancel', () => {
                 editingSession = false;
                 layoutEditSubmitted = false;
                 groups = [];

@@ -263,7 +263,7 @@ test('session dialog actions use artwork without visible text and retain accessi
     view.render();
     for (const closingLabel of ['Close dialog', 'Cancel']) {
         await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
-        for (const [label, icon] of [['Close dialog', 'remove'], ['Load', 'train'], ['Cancel', 'remove']]) {
+        for (const [label, icon] of [['Close dialog', 'cancel'], ['Load', 'train'], ['Cancel', 'cancel']]) {
             const action = findNodes(body, node => node.tagName === 'button' && node.attributes['aria-label'] === label)[0];
             assert.equal(action.textContent, '');
             assert.equal(action.title, label);

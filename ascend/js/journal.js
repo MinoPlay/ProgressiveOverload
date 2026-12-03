@@ -108,12 +108,12 @@ export function createJournalView({
             actions.append(action);
         }
         if (onLoadLayout) addAction('Load', onLoadLayout, 'train');
-        actions.append(iconButton('remove', 'Cancel', 'journal-action', close));
+        actions.append(iconButton('cancel', 'Cancel', 'journal-action', close));
         body.append(actions);
     }
 
     function openDay(day) {
-        const { body, close } = openDialog(readableDate(day.date), 'remove');
+        const { body, close } = openDialog(readableDate(day.date));
         body.classList.add('journal-sheet');
         const exerciseById = new Map(getExercises().map(exercise => [exercise.id, exercise]));
         const occurrences = getDayOccurrences(day.workouts);

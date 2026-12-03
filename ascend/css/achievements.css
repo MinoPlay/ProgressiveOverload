@@ -47,10 +47,6 @@
 .achievement-xp-lines { margin-top: 14px; text-align: left; font-size: 12px; }
 .achievement-xp-lines p { display: flex; justify-content: space-between; gap: 12px; margin: 8px 0; }
 :is(.achievement-category, .achievement-card):focus-visible { outline: 2px solid #efd0ff; outline-offset: 3px; }
-.achievement-nav-label { font: 9px "Segoe UI", sans-serif; color: var(--ink); }
-.nav-item[data-screen="achievements"] .nav-art { height: 42px; }
-.nav-item[data-screen="achievements"].is-active { border-radius: 10px; background: #963dff20; box-shadow: 0 0 14px #963dff30; }
-.nav-item[data-screen="achievements"].is-active .nav-art { outline: none; }
 [data-ascend-theme="light"] :is(.achievement-stat, .achievement-category, .achievement-card, .achievement-dialog, .achievement-reveal) { background: #faf5ff; color: #271135; border-color: #80529c; }
 [data-ascend-theme="light"] :is(.achievement-stat strong, .achievement-card-copy > strong) { color: #271135; }
 [data-ascend-theme="light"] :is(.achievement-stat span, .achievement-description, .achievement-status, .achievement-category .muted, .achievement-dialog .muted) { color: #614372; }

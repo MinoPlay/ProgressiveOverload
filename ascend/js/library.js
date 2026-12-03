@@ -6,7 +6,7 @@ import { validateExerciseName, validateEquipmentType } from '../../js/utils.js';
 import { filterExercises, createFilters } from './exercise-picker.js';
 import { createExerciseChip } from './exercise-icons.js';
 import { createExerciseThumb } from './exercise-thumb.js';
-import { element, button, iconButton, openDialog, confirmRemoval } from './ui.js';
+import { element, iconButton, openDialog, confirmRemoval } from './ui.js';
 
 /**
  * Explain unfinished-session protections; an omitted metric means deletion.
@@ -101,7 +101,7 @@ export function createLibraryView({ root, storage, getExercises, getSession, onC
         const actions = element('div', 'library-actions');
         const save = iconButton('save', 'Save exercise', 'training-primary-art', null);
         save.type = 'submit';
-        actions.append(button('Cancel', 'training-button', close), save);
+        actions.append(iconButton('cancel', 'Cancel', 'training-icon', close), save);
         fields.append(error, actions);
         form.append(fields);
         body.append(form);

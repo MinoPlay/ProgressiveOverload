@@ -266,7 +266,7 @@ export function createSessionController({
                 if (operation.kind === 'set' && operation.request.rowId) await this.persistDraft();
                 await journal.put(journalKey, operation);
                 this.pending = operation;
-                await this.sendPending();
+                await this.sendPendingRebased();
             } finally {
                 this.busy = false;
                 onChange();
@@ -279,7 +279,7 @@ export function createSessionController({
             this.busy = true;
             onChange();
             try {
-                await this.sendPending();
+                await this.sendPendingRebased();
             } finally {
                 this.busy = false;
                 onChange();
@@ -292,52 +292,68 @@ export function createSessionController({
             this.busy = true;
             onChange();
             try {
-                const snapshot = await storage.getAscendSession(this.pending.request.sessionId);
-                if (this.pending.kind === 'set') {
-                    const request = this.pending.request;
-                    const group = snapshot.session.layout.find(item => item.id === request.groupId);
-                    const exercises = request.supersetExercises || [request.exerciseId];
-                    if (snapshot.session.status !== 'active' || !group ||
-                        group.type !== (request.supersetExercises ? 'superset' : 'single') ||
-                        group.exerciseIds.length !== exercises.length ||
-                        group.exerciseIds.some((id, index) => id !== exercises[index])) {
-                        throw new Error('This set cannot be retried because the session or exercise changed.');
-                    }
-                    const pending = {
-                        ...this.pending,
-                        request: { ...this.pending.request, revision: snapshot.session.revision }
-                    };
-                    await journal.put(journalKey, pending);
-                    this.pending = pending;
-                } else if (this.pending.kind === 'undo') {
-                    if (snapshot.session.status !== 'active' ||
-                        snapshot.workouts.at(-1)?.id !== this.pending.request.workoutId) {
-                        await journal.remove(journalKey);
-                        this.pending = null;
-                        this.pendingConflict = false;
-                        this.snapshot = snapshot;
-                        this.undoTarget = null;
-                        await this.persistDraft();
-                        throw new Error(snapshot.session.status !== 'active'
-                            ? 'This session is no longer active. Undo is no longer available.'
-                            : 'The latest saved set changed. Undo is no longer available.');
-                    }
-                    const pending = {
-                        ...this.pending,
-                        request: { ...this.pending.request, revision: snapshot.session.revision }
-                    };
-                    await journal.put(journalKey, pending);
-                    this.pending = pending;
-                } else {
-                    await journal.remove(journalKey);
-                    this.pending = null;
-                }
-                this.snapshot = snapshot;
-                this.pendingConflict = false;
+                await this.syncPending();
             } finally {
                 this.busy = false;
                 onChange();
             }
+        },
+
+        /** Send the pending operation, rebasing an Undo once when only the session revision is stale. */
+        async sendPendingRebased() {
+            try {
+                await this.sendPending();
+            } catch (failure) {
+                if (failure.code !== '40001' || this.pending?.kind !== 'undo') throw failure;
+                await this.syncPending();
+                await this.sendPending();
+            }
+        },
+
+        /** Rebase the pending operation on the authoritative session, or discard it when it no longer applies. */
+        async syncPending() {
+            const snapshot = await storage.getAscendSession(this.pending.request.sessionId);
+            if (this.pending.kind === 'set') {
+                const request = this.pending.request;
+                const group = snapshot.session.layout.find(item => item.id === request.groupId);
+                const exercises = request.supersetExercises || [request.exerciseId];
+                if (snapshot.session.status !== 'active' || !group ||
+                    group.type !== (request.supersetExercises ? 'superset' : 'single') ||
+                    group.exerciseIds.length !== exercises.length ||
+                    group.exerciseIds.some((id, index) => id !== exercises[index])) {
+                    throw new Error('This set cannot be retried because the session or exercise changed.');
+                }
+                const pending = {
+                    ...this.pending,
+                    request: { ...this.pending.request, revision: snapshot.session.revision }
+                };
+                await journal.put(journalKey, pending);
+                this.pending = pending;
+            } else if (this.pending.kind === 'undo') {
+                if (snapshot.session.status !== 'active' ||
+                    snapshot.workouts.at(-1)?.id !== this.pending.request.workoutId) {
+                    await journal.remove(journalKey);
+                    this.pending = null;
+                    this.pendingConflict = false;
+                    this.snapshot = snapshot;
+                    this.undoTarget = null;
+                    await this.persistDraft();
+                    throw new Error(snapshot.session.status !== 'active'
+                        ? 'This session is no longer active. Undo is no longer available.'
+                        : 'The latest saved set changed. Undo is no longer available.');
+                }
+                const pending = {
+                    ...this.pending,
+                    request: { ...this.pending.request, revision: snapshot.session.revision }
+                };
+                await journal.put(journalKey, pending);
+                this.pending = pending;
+            } else {
+                await journal.remove(journalKey);
+                this.pending = null;
+            }
+            this.snapshot = snapshot;
+            this.pendingConflict = false;
         },
 
         async sendPending() {

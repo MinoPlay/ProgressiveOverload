@@ -225,7 +225,7 @@ test('a failed local acknowledgement write keeps the pending row retryable after
     assert.equal(storage.saved.size, 1);
 });
 
-test('refreshing an Undo conflict cannot undo another device’s newer set', async () => {
+test('a stale Undo cannot undo another device’s newer set', async () => {
     const journal = createJournal();
     const storage = createStorage(journal);
     const controller = createSessionController({ storage, journal, userId: 'user-1' });
@@ -240,11 +240,32 @@ test('refreshing an Undo conflict cannot undo another device’s newer set', asy
         snapshot.session.revision++;
         return snapshot;
     };
-    await assert.rejects(controller.undoSet(), /Session changed/);
-    await assert.rejects(controller.refreshPending(), /latest saved set changed/i);
+    await assert.rejects(controller.undoSet(), /latest saved set changed/i);
     assert.equal(controller.pending, null);
     assert.equal(controller.undoTarget, null);
     assert.equal(controller.snapshot.workouts.length, 2);
+});
+
+test('a stale Undo rebases on the current revision when its set is still the latest', async () => {
+    const journal = createJournal();
+    const storage = createStorage(journal);
+    const controller = createSessionController({ storage, journal, userId: 'user-1' });
+    await controller.load();
+    const row = controller.getRows('press')[0];
+    await controller.logSet('pair', 'press', 8, 50, row.id);
+    const current = (await storage.getAscendSession()).session.revision;
+    const undo = storage.undoAscendSet;
+    const revisions = [];
+    storage.undoAscendSet = async request => {
+        revisions.push(request.revision);
+        if (request.revision !== current) throw Object.assign(new Error('Session changed'), { code: '40001' });
+        return undo(request);
+    };
+    controller.snapshot.session.revision--;
+    await controller.undoSet();
+    assert.deepEqual(revisions, [current - 1, current]);
+    assert.equal(controller.pending, null);
+    assert.equal(controller.snapshot.workouts.length, 0);
 });
 
 test('a session moved to review on another device can refresh a rejected Undo without trapping pending work', async () => {

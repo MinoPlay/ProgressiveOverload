@@ -494,6 +494,9 @@ test('editSession opens layout editing for active and review sessions without di
         assert.equal(controls('Replace session layout').length, 0);
         assert.equal(controls('Apply changes').length, 0);
         view.editSession();
+        assert.doesNotMatch(root.textContent, /Edit session layout/);
+        const editActions = find(root, node => node.className === 'session-edit-actions')[0];
+        assert.equal(root.children[root.children.indexOf(editActions) - 1], controls('Add exercise')[0].parent);
         assert.equal(find(root, node => node.className === 'planner-exercise-title').length, 1);
         await controls('Remove group')[0].click();
         view.editSession();

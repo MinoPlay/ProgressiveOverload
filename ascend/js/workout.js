@@ -210,7 +210,11 @@ export function createTrainingView({
 
     function renderPlanner(isEditing = false) {
         const exerciseCatalog = new Map(getExercises().map(exercise => [exercise.id, exercise]));
-        if (isEditing) heading('SESSION ADJUSTMENT', 'Edit session layout');
+        if (isEditing) {
+            const header = element('div', 'training-heading');
+            header.append(element('p', 'eyebrow', 'SESSION ADJUSTMENT'));
+            root.append(header);
+        }
         const plannerActions = element('div', 'planner-actions');
 
         plannerActions.append(artAction('add-exercise', 'Add exercise', () => {
@@ -226,7 +230,6 @@ export function createTrainingView({
                 }
             });
         }));
-        if (isEditing) root.append(plannerActions);
 
         const list = element('div', 'planner-list');
         const counts = { single: 0, superset: 0 };
@@ -313,6 +316,7 @@ export function createTrainingView({
             root.append(review);
         }
         if (isEditing) {
+            root.append(plannerActions);
             const editActions = element('div', 'session-edit-actions');
             editActions.append(action('Apply changes', async () => {
                 layoutEditSubmitted = true;

@@ -121,7 +121,7 @@ export function createAchievementsView({
         body.append(element('p', 'muted', 'Badge: ' + row.name));
         const summary = getSummary();
         const title = achievementTitle(row.category);
-        const titleCopy = element('p', 'muted', `Category title: ${title}. Unlock every achievement in this category to earn it.`);
+        const titleCopy = element('p', 'muted', `Category title: ${title}. Unlock every core achievement in this category to earn it.`);
         body.append(titleCopy);
         if (summary.unlockedTitles.includes(row.category)) {
             const equipped = summary.equippedTitle === row.category;

@@ -23,7 +23,7 @@ declare
     first_receipt jsonb;
 begin
     preview := progressive_overload.ascend_preview_progression();
-    if preview ->> 'rulesVersion' is distinct from 'v2' or jsonb_array_length(preview -> 'catalog') <> 38 then
+    if preview ->> 'rulesVersion' is distinct from 'v2' or jsonb_array_length(preview -> 'catalog') <> 107 then
         raise exception 'Fresh account must preview v2 and the full catalog';
     end if;
     if exists (select 1 from progressive_overload.ascend_progression_state) then
@@ -81,6 +81,9 @@ begin
     if (preview ->> 'essenceBalance')::integer < 3
         or jsonb_array_length(preview -> 'earnedAchievements') < 3 then
         raise exception 'Achievements and Essence must be persisted';
+    end if;
+    if (preview ->> 'trainingVolume')::numeric <> 260 then
+        raise exception 'Training volume must total all completed kg x reps: %', preview -> 'trainingVolume';
     end if;
     perform progressive_overload.ascend_start_session('lower-repeat', '2026-01-06',
         '[{"id":"a","type":"single","exerciseIds":["press"]}]');

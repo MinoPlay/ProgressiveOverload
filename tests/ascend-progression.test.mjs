@@ -26,7 +26,10 @@ test('rank tiers retain their entry levels at the recalibrated XP thresholds', (
         [13426, 50, 'A'],
         [19596, 70, 'S'],
         [29601, 100, 'National'],
-        [48276, 150, 'Monarch']
+        [48276, 150, 'Monarch'],
+        [93126, 250, 'Shadow Monarch'],
+        [179151, 400, 'Ruler'],
+        [328851, 600, 'Absolute']
     ];
     thresholds.forEach(([xp, level, rank], index) => {
         assert.deepEqual(describeLevel(xp), { level, rank, xpIntoLevel: 0, xpForLevel: 249 + level });
@@ -38,7 +41,7 @@ test('rank tiers retain their entry levels at the recalibrated XP thresholds', (
 
 test('historical XP balances map to higher levels, including beyond Monarch', () => {
     assert.deepEqual(describeLevel(28950), { level: 98, rank: 'S', xpIntoLevel: 44, xpForLevel: 347 });
-    assert.deepEqual(describeLevel(588550), { level: 864, rank: 'Monarch', xpIntoLevel: 847, xpForLevel: 1113 });
+    assert.deepEqual(describeLevel(588550), { level: 864, rank: 'Absolute', xpIntoLevel: 847, xpForLevel: 1113 });
     assert.deepEqual(describeLevel(48675), { level: 151, rank: 'Monarch', xpIntoLevel: 0, xpForLevel: 400 });
 });
 

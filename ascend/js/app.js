@@ -185,7 +185,7 @@ function renderProgressionPanel(panel) {
     stats.className = 'progression-stats';
     [
         ['CURRENT XP', summary.activeXp],
-        [summary.pendingLegacyDays.length ? 'AFTER REVIEW' : 'PROJECTED XP', summary.projectedXp],
+        ['TRAINING VOLUME', summary.trainingVolume],
         ['TRAINING DAYS', summary.trainingDays],
         ['GOALS MATCHED', summary.goalMatches]
     ].forEach(([label, value]) => {

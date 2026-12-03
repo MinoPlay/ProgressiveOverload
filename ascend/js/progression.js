@@ -184,6 +184,9 @@ export function buildAchievementUnlocks(sessions) {
 }
 
 const RANK_TIERS = [
+    [600, 'Absolute'],
+    [400, 'Ruler'],
+    [250, 'Shadow Monarch'],
     [150, 'Monarch'],
     [100, 'National'],
     [70, 'S'],

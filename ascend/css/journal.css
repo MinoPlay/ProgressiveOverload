@@ -63,7 +63,7 @@
 .journal-superset .journal-occurrence { margin: 0; border: 0; border-radius: 0; }
 .journal-superset .journal-occurrence + .journal-occurrence { border-top: 1px solid var(--line); }
 .journal-meta { margin: 5px 0; overflow-wrap: anywhere; }
-.journal-sets { display: flex; flex-wrap: wrap; gap: 3px 22px; margin: 5px 0 0; padding-left: 20px; font: 12px/1.5 Consolas, monospace; }
+.journal-sets { margin: 5px 0 0; overflow-wrap: anywhere; font: 12px/1.5 Consolas, monospace; }
 .journal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .journal-action { min-height: 40px; padding: 8px 12px; border: 1px solid var(--cyan); border-radius: 5px; background: var(--panel); color: var(--cyan); cursor: pointer; }
 .journal-action:disabled { opacity: .55; cursor: wait; }

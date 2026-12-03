@@ -182,11 +182,11 @@ test('compact day details retain every set and occurrence but hide technical ide
     view.render();
     assert.equal(findNodes(root, node => node.tagName === 'button').length, 7);
     await findNodes(root, node => node.tagName === 'button' && !node.disabled)[0].click();
-    assert.equal(findNodes(body, node => node.tagName === 'li').length, 4);
+    assert.deepEqual(findNodes(body, node => node.className === 'journal-sets').map(node => node.textContent),
+        ['8x20 6x20', '5x20', '12x']);
     assert.match(body.textContent, /Unresolved exercise · missing/);
     assert.equal(findNodes(body, node => node.tagName === 'article').length, 3);
     assert.doesNotMatch(body.textContent, /Session:|Source:/);
-    assert.match(body.textContent, /20 kg × 6 reps/);
     assert.deepEqual(workouts, before);
 });
 
@@ -292,7 +292,7 @@ test('day details join valid superset pairs without joining different sessions',
     assert.equal(pairs.length, 1);
     assert.equal(findNodes(pairs[0], node => node.tagName === 'article').length, 2);
     assert.match(pairs[0].textContent, /Superset/);
-    assert.equal(findNodes(body, node => node.tagName === 'li').length, 4);
+    assert.equal(findNodes(body, node => node.className === 'journal-sets').length, 4);
 });
 
 test('day details offer history loading without saved-plan actions', async t => {

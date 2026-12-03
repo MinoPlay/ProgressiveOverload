@@ -128,12 +128,8 @@ export function createJournalView({
             if (occurrence.supersetGroupId && !paired) {
                 card.append(element('p', 'journal-meta', 'Unresolved superset grouping'));
             }
-            const sets = element('ol', 'journal-sets');
-            occurrence.sets.forEach(set => {
-                const weight = set.weight !== null && set.weight !== undefined ? `${set.weight} kg × ` : '';
-                sets.append(element('li', '', `${weight}${set.reps ?? '—'} reps`));
-            });
-            card.append(sets);
+            card.append(element('p', 'journal-sets', occurrence.sets
+                .map(set => `${set.reps ?? '—'}x${set.weight ?? ''}`).join(' ')));
             return card;
         }
         occurrences.forEach((occurrence, index) => {

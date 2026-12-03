@@ -46,7 +46,12 @@ export function createSessionController({
             this.plannerDraft = await journal.get(`${journalKey}:planner`) || [];
             this.snapshot = await storage.getActiveAscendSession();
             if (!this.snapshot && this.pending && this.pending.kind !== 'start') {
-                this.snapshot = await storage.getAscendSession(this.pending.request.sessionId);
+                try {
+                    this.snapshot = await storage.getAscendSession(this.pending.request.sessionId);
+                } catch (failure) {
+                    if (failure.code !== 'P0002') throw failure;
+                    await this.discardMissingSession();
+                }
             }
             const draft = this.snapshot
                 ? (await journal.get(`${journalKey}:draft:${this.snapshot.session.id}`) || {})
@@ -312,7 +317,14 @@ export function createSessionController({
 
         /** Rebase the pending operation on the authoritative session, or discard it when it no longer applies. */
         async syncPending() {
-            const snapshot = await storage.getAscendSession(this.pending.request.sessionId);
+            let snapshot;
+            try {
+                snapshot = await storage.getAscendSession(this.pending.request.sessionId);
+            } catch (failure) {
+                if (failure.code !== 'P0002') throw failure;
+                await this.discardMissingSession();
+                throw new Error('This session no longer exists. The pending operation was discarded.');
+            }
             if (this.pending.kind === 'set') {
                 const request = this.pending.request;
                 const group = snapshot.session.layout.find(item => item.id === request.groupId);
@@ -407,6 +419,10 @@ export function createSessionController({
                     }
                 }
             } catch (failure) {
+                if (failure.code === 'P0002' && kind !== 'start') {
+                    await this.discardMissingSession();
+                    throw new Error('This session no longer exists. The pending operation was discarded.');
+                }
                 this.pendingConflict = failure.code === '40001' ||
                     (kind === 'undo' && ['22023', '55000'].includes(failure.code));
                 throw failure;
@@ -419,6 +435,18 @@ export function createSessionController({
         assertReady() {
             if (this.busy) throw new Error('A session operation is already in progress.');
             if (this.pending) throw new Error('Resolve the pending session operation first.');
+        },
+
+        /** Drop local state for a pending operation whose session no longer exists on the server. */
+        async discardMissingSession() {
+            const sessionId = this.pending.request.sessionId;
+            await journal.remove(journalKey);
+            await journal.remove(`${journalKey}:draft:${sessionId}`);
+            this.pending = null;
+            this.pendingConflict = false;
+            this.snapshot = null;
+            this.drafts = {};
+            this.undoTarget = null;
         }
     };
     return state;

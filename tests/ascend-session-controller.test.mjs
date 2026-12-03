@@ -286,6 +286,30 @@ test('a session moved to review on another device can refresh a rejected Undo wi
     assert.equal(controller.snapshot.session.status, 'review');
 });
 
+test('a pending Undo for a deleted session is discarded on retry and reload', async () => {
+    const journal = createJournal();
+    const storage = createStorage(journal);
+    const controller = createSessionController({ storage, journal, userId: 'user-1' });
+    await controller.load();
+    const row = controller.getRows('press')[0];
+    await controller.logSet('pair', 'press', 8, 50, row.id);
+    const missing = async () => { throw Object.assign(new Error('Session not found'), { code: 'P0002' }); };
+    storage.undoAscendSet = missing;
+    await assert.rejects(controller.undoSet(), /no longer exists/);
+    assert.equal(controller.pending, null);
+    assert.equal(controller.snapshot, null);
+    assert.equal(await journal.get('ascend:main:user-1'), null);
+    assert.equal(await journal.get('ascend:main:user-1:draft:session-1'), null);
+
+    await journal.put('ascend:main:user-1', { kind: 'undo', request: { sessionId: 'session-1' } });
+    storage.getActiveAscendSession = async () => null;
+    storage.getAscendSession = missing;
+    const reloaded = createSessionController({ storage, journal, userId: 'user-1' });
+    await reloaded.load();
+    assert.equal(reloaded.pending, null);
+    assert.equal(reloaded.snapshot, null);
+});
+
 test('a set survives a lost acknowledgement and retries with the same identity', async () => {
     const journal = createJournal();
     const storage = createStorage(journal);

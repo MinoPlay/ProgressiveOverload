@@ -554,17 +554,15 @@ export function createTrainingView({
 
     function renderWeekStats(workouts) {
         const { setCount, weightedVolume, unweightedReps } = summarizeSession(getExercises(), workouts);
-        const volume = weightedVolume === null
-            ? ['n/a']
-            : [`${weightedVolume.toLocaleString()} kg·reps`, `${unweightedReps.toLocaleString()} reps`];
+        const volume = weightedVolume === null ? 'n/a' : Math.round(weightedVolume + unweightedReps).toLocaleString();
         const list = element('dl', 'week-stats');
         [
-            ['Sets', [setCount.toLocaleString()]],
-            ['Training XP', [getWeekXp().toLocaleString()]],
+            ['Sets', setCount.toLocaleString()],
+            ['Training XP', getWeekXp().toLocaleString()],
             ['Volume', volume]
-        ].forEach(([label, values]) => {
+        ].forEach(([label, value]) => {
             const row = element('div', 'week-stat');
-            row.append(element('dt', '', label), ...values.map(value => element('dd', '', value)));
+            row.append(element('dt', '', label), element('dd', '', value));
             list.append(row);
         });
         return list;

@@ -740,6 +740,7 @@ test('weekly balance plots only sessions and shows sets, training XP and this we
             getWeekWorkouts: () => [
                 { exerciseId: 'press', date: '2026-12-01', reps: 5, weight: 50 },
                 { exerciseId: 'press', date: '2026-12-02', reps: 5, weight: 50 },
+                { exerciseId: 'press', date: '2026-12-02', reps: 3, weight: 20.5 },
                 { exerciseId: 'pull', date: '2026-12-01', reps: 8, weight: null }
             ],
             getWeekXp: () => 1250
@@ -749,9 +750,9 @@ test('weekly balance plots only sessions and shows sets, training XP and this we
     assert.equal(canvas.length, 1);
     assert.equal(canvas[0].attributes['aria-label'], 'Sessions chart');
     const stats = find(root, node => node.className === 'week-stats')[0];
-    assert.match(stats.textContent, /Sets\s+3/);
+    assert.match(stats.textContent, /Sets\s+4/);
     assert.match(stats.textContent, /Training XP\s+1,250/);
-    assert.match(stats.textContent, /Volume\s+500 kg·reps\s+8 reps/);
+    assert.match(stats.textContent, /Volume\s+570$/);
 });
 
 test('weekly stats render without chart data and report unavailable volume instead of partial totals', async t => {

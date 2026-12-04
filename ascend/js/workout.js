@@ -6,7 +6,7 @@ import { formatDate } from '../../js/utils.js';
 import { createExercisePicker } from './exercise-picker.js';
 import { createExerciseThumb } from './exercise-thumb.js';
 import { element, button, controlArt, openDialog } from './ui.js';
-import { getVolumeSeries, summarizeWorkouts, summarizeLastSession, getTrendPercent, summarizeWeekStats } from './analytics-model.js';
+import { getVolumeSeries, summarizeWorkouts, summarizeLastSession, getTrendPercent } from './analytics-model.js';
 import { createChartRenderer } from './analytics.js';
 import { appendAchievementRewards } from './achievements.js';
 
@@ -43,7 +43,6 @@ export function createTrainingView({
     getHistoryError = () => '',
     onRetryHistory = () => {},
     getWeekWorkouts = () => [],
-    getPreviousWeekWorkouts = () => [],
     getWeekXp = () => 0,
     getWeekStatus = () => 'ready',
     getWeekError = () => '',
@@ -553,29 +552,22 @@ export function createTrainingView({
         summary.append(body);
     }
 
-    function formatDelta(value) {
-        if (value === null) return 'n/a';
-        const rounded = Math.round(value);
-        if (rounded === 0) return '±0';
-        return `${rounded > 0 ? '+' : '−'}${Math.abs(rounded).toLocaleString()}`;
-    }
-
     function renderWeekStats(workouts) {
-        const stats = summarizeWeekStats(getExercises(), workouts, getPreviousWeekWorkouts());
-        const container = element('div', 'week-stats');
-        const list = element('dl');
+        const { setCount, weightedVolume, unweightedReps } = summarizeSession(getExercises(), workouts);
+        const volume = weightedVolume === null
+            ? ['n/a']
+            : [`${weightedVolume.toLocaleString()} kg·reps`, `${unweightedReps.toLocaleString()} reps`];
+        const list = element('dl', 'week-stats');
         [
-            ['Sets', stats.sets.toLocaleString()],
-            ['Training XP', getWeekXp().toLocaleString()],
-            ['Weighted Δ', `${formatDelta(stats.weightedDelta)} kg·reps`],
-            ['Unweighted Δ', `${formatDelta(stats.unweightedDelta)} reps`]
-        ].forEach(([label, value]) => {
+            ['Sets', [setCount.toLocaleString()]],
+            ['Training XP', [getWeekXp().toLocaleString()]],
+            ['Volume', volume]
+        ].forEach(([label, values]) => {
             const row = element('div', 'week-stat');
-            row.append(element('dt', '', label), element('dd', '', value));
+            row.append(element('dt', '', label), ...values.map(value => element('dd', '', value)));
             list.append(row);
         });
-        container.append(list, element('p', 'week-stats-note', 'Δ vs last week'));
-        return container;
+        return list;
     }
 
     function renderActive() {

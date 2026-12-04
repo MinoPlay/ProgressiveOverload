@@ -13,7 +13,7 @@ import { createLibraryView } from './library.js';
 import { createAnalyticsView } from './analytics.js';
 import { createAchievementsView } from './achievements.js';
 import { button, element } from './ui.js';
-import { formatDate, getWeekStart } from '../../js/utils.js';
+import { getWeekStart } from '../../js/utils.js';
 
 const state = {
     activeScreen: localStorage.getItem('ascend:screen') || 'training',
@@ -36,7 +36,6 @@ const state = {
     journalMode: 'records',
     journalLoadPromise: null,
     weekWorkouts: [],
-    weekPreviousWorkouts: [],
     weekXp: 0,
     weekStatus: 'not-loaded',
     weekError: '',
@@ -349,18 +348,15 @@ async function loadTrainingWeek() {
     const request = ++state.weekRequest;
     const now = new Date();
     const weekStart = getWeekStart(now);
-    const previousStart = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() - 7);
-    const currentStartKey = formatDate(weekStart);
     state.weekStatus = 'loading';
     state.trainingView?.render();
     try {
         const [workouts, xp] = await Promise.all([
-            Storage.getWorkoutsInRange(previousStart, now),
+            Storage.getWorkoutsInRange(weekStart, now),
             Storage.getAscendTrainingXp(weekStart, now)
         ]);
         if (request !== state.weekRequest || accountChanged) return;
-        state.weekWorkouts = workouts.filter(workout => workout.date >= currentStartKey);
-        state.weekPreviousWorkouts = workouts.filter(workout => workout.date < currentStartKey);
+        state.weekWorkouts = workouts;
         state.weekXp = xp;
         state.weekStatus = 'ready';
         state.weekError = '';
@@ -624,7 +620,6 @@ async function initialize() {
                 getHistoryError: () => state.journalError,
                 onRetryHistory: () => loadJournal(true),
                 getWeekWorkouts: () => state.weekWorkouts,
-                getPreviousWeekWorkouts: () => state.weekPreviousWorkouts,
                 getWeekXp: () => state.weekXp,
                 getWeekStatus: () => state.weekStatus,
                 getWeekError: () => state.weekError,

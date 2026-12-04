@@ -731,3 +731,42 @@ test('completion does not expose floating-point noise in volume', async t => {
     const dialog = find(body, node => node.tagName === 'dialog')[0];
     assert.match(dialog.textContent, /0\.3 Weighted volume/);
 });
+
+test('weekly balance plots only sessions and shows sets, training XP and signed volume deltas', async t => {
+    const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', muscle: 'back', requiresWeight: false }];
+    const { root } = await fixture(t, {
+        catalog,
+        trainingOptions: {
+            getWeekWorkouts: () => [
+                { exerciseId: 'press', date: '2026-12-01', reps: 5, weight: 50 },
+                { exerciseId: 'pull', date: '2026-12-01', reps: 8, weight: null }
+            ],
+            getPreviousWeekWorkouts: () => [
+                { exerciseId: 'press', date: '2026-11-24', reps: 5, weight: 40 },
+                { exerciseId: 'pull', date: '2026-11-24', reps: 10, weight: null }
+            ],
+            getWeekXp: () => 1250
+        }
+    });
+    const canvas = find(root, node => node.tagName === 'canvas');
+    assert.equal(canvas.length, 1);
+    assert.equal(canvas[0].attributes['aria-label'], 'Sessions chart');
+    const stats = find(root, node => node.className === 'week-stats')[0];
+    assert.match(stats.textContent, /Sets\s+2/);
+    assert.match(stats.textContent, /Training XP\s+1,250/);
+    assert.match(stats.textContent, /Weighted Δ\s+\+50 kg·reps/);
+    assert.match(stats.textContent, /Unweighted Δ\s+−2 reps/);
+});
+
+test('weekly stats render without chart data and report unavailable deltas instead of partial totals', async t => {
+    const { root } = await fixture(t, {
+        trainingOptions: {
+            getWeekWorkouts: () => [{ exerciseId: 'gone', date: '2026-12-01', reps: 5, weight: 50 }],
+            getPreviousWeekWorkouts: () => []
+        }
+    });
+    assert.match(root.textContent, /No muscle data saved this week/);
+    const stats = find(root, node => node.className === 'week-stats')[0];
+    assert.match(stats.textContent, /Sets\s+1/);
+    assert.match(stats.textContent, /Weighted Δ\s+n\/a kg·reps/);
+});

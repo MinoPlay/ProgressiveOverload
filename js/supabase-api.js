@@ -399,6 +399,28 @@ export const SupabaseAPI = {
         return rows.map(workoutFromRow);
     },
 
+    /**
+     * Sum active, persisted training XP events (excluding achievements) in an inclusive date range.
+     * @param {Date} startDate
+     * @param {Date} endDate
+     * @returns {Promise<number>}
+     */
+    async getAscendTrainingXp(startDate, endDate) {
+        const userId = SupabaseAuth.getUserId();
+        const rows = await this._selectAll(
+            'ascend_xp_events',
+            'amount',
+            query => query
+                .eq('user_id', userId)
+                .eq('is_active', true)
+                .in('event_type', ['training-day', 'goal-match', 'exercise-performance'])
+                .gte('workout_date', this._dateString(startDate))
+                .lte('workout_date', this._dateString(endDate)),
+            ['event_key']
+        );
+        return rows.reduce((sum, row) => sum + row.amount, 0);
+    },
+
     _dateString(date) {
         return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     },

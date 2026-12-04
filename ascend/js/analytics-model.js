@@ -1,6 +1,7 @@
 // Pure analytics calculations; rankings retain the original distinct-day semantics.
 
 import { aggregateByWeek, calculateProgressPercentage } from '../../js/chart-helpers.js';
+import { summarizeSession } from './volume.js';
 
 function dateKey(date) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -197,6 +198,25 @@ export function summarizeWorkouts(exercises, workouts, range = {}) {
             name, sessions: values.days.size, exercises: values.occurrences.size
         })),
         weeks: aggregateByWeek(enriched)
+    };
+}
+
+/**
+ * Summarize this week's sets and volume changes against the previous week.
+ * Weighted (kg-reps) and unweighted (reps) deltas stay separate; null when unavailable exercises prevent a reliable total.
+ * @param {Array<object>} exercises
+ * @param {Array<object>} currentWorkouts
+ * @param {Array<object>} previousWorkouts
+ * @returns {{sets: number, weightedDelta: number|null, unweightedDelta: number|null}}
+ */
+export function summarizeWeekStats(exercises, currentWorkouts, previousWorkouts) {
+    const current = summarizeSession(exercises, currentWorkouts);
+    const previous = summarizeSession(exercises, previousWorkouts);
+    const delta = key => current[key] === null || previous[key] === null ? null : current[key] - previous[key];
+    return {
+        sets: current.setCount,
+        weightedDelta: delta('weightedVolume'),
+        unweightedDelta: delta('unweightedReps')
     };
 }
 

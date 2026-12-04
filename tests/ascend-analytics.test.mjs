@@ -12,7 +12,8 @@ import {
     groupProgressExercises,
     getExerciseProgress,
     summarizeLastSession,
-    getTrendPercent
+    getTrendPercent,
+    summarizeWeekStats
 } from '../ascend/js/analytics-model.js';
 
 const exercises = [
@@ -204,4 +205,14 @@ test('trend compares the last value with the first and is absent without a posit
     assert.equal(getTrendPercent([200, 150]), -25);
     assert.equal(getTrendPercent([100]), null);
     assert.equal(getTrendPercent([0, 10]), null);
+});
+
+test('weekly stats count current sets and keep weighted and unweighted deltas separate', () => {
+    const current = [set('a', '2026-12-01', { weight: 20 }), set('a', '2026-12-02', { weight: 0 }), set('b', '2026-12-02', { weight: null, reps: 12 })];
+    const previous = [set('a', '2026-11-24', { weight: 30 }), set('b', '2026-11-25', { weight: null, reps: 12 })];
+    assert.deepEqual(summarizeWeekStats(exercises, current, previous), { sets: 3, weightedDelta: -100, unweightedDelta: 0 });
+    assert.deepEqual(summarizeWeekStats(exercises, current, []), { sets: 3, weightedDelta: 200, unweightedDelta: 12 });
+    assert.deepEqual(summarizeWeekStats(exercises, [], previous), { sets: 0, weightedDelta: -300, unweightedDelta: -12 });
+    assert.deepEqual(summarizeWeekStats(exercises, current, [set('gone', '2026-11-24')]),
+        { sets: 3, weightedDelta: null, unweightedDelta: null });
 });

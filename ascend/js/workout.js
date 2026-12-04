@@ -6,7 +6,7 @@ import { formatDate } from '../../js/utils.js';
 import { createExercisePicker } from './exercise-picker.js';
 import { createExerciseThumb } from './exercise-thumb.js';
 import { element, button, controlArt, openDialog } from './ui.js';
-import { getVolumeSeries, summarizeWorkouts, summarizeLastSession, getTrendPercent } from './analytics-model.js';
+import { getVolumeSeries, summarizeWorkouts, summarizeLastSession, getTrendPercent, summarizeWeekStats } from './analytics-model.js';
 import { createChartRenderer } from './analytics.js';
 import { appendAchievementRewards } from './achievements.js';
 
@@ -43,6 +43,8 @@ export function createTrainingView({
     getHistoryError = () => '',
     onRetryHistory = () => {},
     getWeekWorkouts = () => [],
+    getPreviousWeekWorkouts = () => [],
+    getWeekXp = () => 0,
     getWeekStatus = () => 'ready',
     getWeekError = () => '',
     onRetryWeek = () => {},
@@ -534,18 +536,46 @@ export function createTrainingView({
             if (status === 'error') summary.append(button('Retry', 'training-button', onRetryWeek));
             return;
         }
-        const { muscles, unknownSets } = summarizeWorkouts(getExercises(), getWeekWorkouts());
+        const workouts = getWeekWorkouts();
+        const { muscles, unknownSets } = summarizeWorkouts(getExercises(), workouts);
         if (unknownSets) summary.append(element('p', 'analytics-note', `${unknownSets} sets reference unavailable exercises and are excluded.`));
-        if (!muscles.length) {
-            summary.append(element('p', 'analytics-empty', 'No muscle data saved this week.'));
-            return;
+        const body = element('div', 'week-body');
+        if (muscles.length) {
+            const host = element('div', 'analytics-chart');
+            body.append(host);
+            if (isVisible()) void charts.draw(host, 'radar', muscles.map(muscle => muscle.name), [
+                { label: 'Sessions', values: muscles.map(muscle => muscle.sessions) }
+            ], { radar: true });
+        } else {
+            body.append(element('p', 'analytics-empty', 'No muscle data saved this week.'));
         }
-        const host = element('div', 'analytics-chart');
-        summary.append(host);
-        if (isVisible()) void charts.draw(host, 'radar', muscles.map(muscle => muscle.name), [
-            { label: 'Sessions', values: muscles.map(muscle => muscle.sessions) },
-            { label: 'Exercises', values: muscles.map(muscle => muscle.exercises) }
-        ], { radar: true });
+        body.append(renderWeekStats(workouts));
+        summary.append(body);
+    }
+
+    function formatDelta(value) {
+        if (value === null) return 'n/a';
+        const rounded = Math.round(value);
+        if (rounded === 0) return '±0';
+        return `${rounded > 0 ? '+' : '−'}${Math.abs(rounded).toLocaleString()}`;
+    }
+
+    function renderWeekStats(workouts) {
+        const stats = summarizeWeekStats(getExercises(), workouts, getPreviousWeekWorkouts());
+        const container = element('div', 'week-stats');
+        const list = element('dl');
+        [
+            ['Sets', stats.sets.toLocaleString()],
+            ['Training XP', getWeekXp().toLocaleString()],
+            ['Weighted Δ', `${formatDelta(stats.weightedDelta)} kg·reps`],
+            ['Unweighted Δ', `${formatDelta(stats.unweightedDelta)} reps`]
+        ].forEach(([label, value]) => {
+            const row = element('div', 'week-stat');
+            row.append(element('dt', '', label), element('dd', '', value));
+            list.append(row);
+        });
+        container.append(list, element('p', 'week-stats-note', 'Δ vs last week'));
+        return container;
     }
 
     function renderActive() {

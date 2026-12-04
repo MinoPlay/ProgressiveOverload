@@ -153,6 +153,16 @@ export const Storage = {
     },
 
     /**
+     * Sum earned training XP (excluding achievements) for workout dates in an inclusive range.
+     * @param {Date} startDate
+     * @param {Date} endDate
+     * @returns {Promise<number>}
+     */
+    async getAscendTrainingXp(startDate, endDate) {
+        return SupabaseAPI.getAscendTrainingXp(startDate, endDate);
+    },
+
+    /**
      * Re-fetch the in-memory snapshot from Supabase.
      * Skipped while a write is running, since the write refreshes on its own.
      * @returns {Promise<void>}

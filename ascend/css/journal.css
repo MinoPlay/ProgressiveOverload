@@ -64,7 +64,7 @@
 .journal-superset .journal-occurrence + .journal-occurrence { border-top: 1px solid var(--line); }
 .journal-meta { margin: 5px 0; overflow-wrap: anywhere; }
 .journal-sets { margin: 5px 0 0; overflow-wrap: anywhere; font: 12px/1.5 Consolas, monospace; }
-.journal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.journal-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
 .journal-action { min-height: 40px; padding: 8px 12px; border: 1px solid var(--cyan); border-radius: 5px; background: var(--panel); color: var(--cyan); cursor: pointer; }
 .journal-action:disabled { opacity: .55; cursor: wait; }
 .journal-day:focus-visible, .journal-action:focus-visible { outline: 2px solid var(--lilac); outline-offset: 2px; }

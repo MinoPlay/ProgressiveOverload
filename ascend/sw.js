@@ -2,7 +2,7 @@ importScripts('../js/deploy-env.js');
 
 const DEPLOY_ID = DeployEnv.currentDeployId();
 const DEPLOY_KEY = DEPLOY_ID ? `preview-${DEPLOY_ID}` : 'main';
-const CACHE_VERSION = 'v64';
+const CACHE_VERSION = 'v65';
 const STATIC_CACHE = `ascend-${DEPLOY_KEY}-static-${CACHE_VERSION}`;
 const STATIC_SHELL = [
     './index.html',
@@ -15,6 +15,7 @@ const STATIC_SHELL = [
     './js/app.js',
     './js/volume.js',
     './js/progression.js',
+    './js/header-progression.js',
     './js/achievement-catalog.js',
     './js/achievements.js',
     './js/session.js',

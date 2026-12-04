@@ -4,6 +4,7 @@ import { SupabaseAuth } from '../../js/supabase-auth.js';
 import { Storage } from '../../js/storage.js';
 import { isSupabaseConfigured } from '../../js/config.js';
 import { describeLevel } from './progression.js';
+import { levelProgress, renderHeaderProgression } from './header-progression.js';
 import { createSessionController } from './session-controller.js';
 import { openPendingJournal } from './pending-journal.js';
 import { createTrainingView } from './workout.js';
@@ -11,7 +12,7 @@ import { createJournalView } from './journal.js';
 import { createLibraryView } from './library.js';
 import { createAnalyticsView } from './analytics.js';
 import { createAchievementsView } from './achievements.js';
-import { button, element, openDialog } from './ui.js';
+import { button, element } from './ui.js';
 import { getWeekStart } from '../../js/utils.js';
 
 const state = {
@@ -25,7 +26,6 @@ const state = {
     progressionStatus: 'not-loaded',
     progressionError: '',
     progressionRequest: 0,
-    progressionDialog: null,
     toastTimer: null,
     controller: null,
     trainingView: null,
@@ -108,19 +108,9 @@ function renderLibrary() {
 }
 
 function renderProgression() {
+    renderHeaderProgression(document.getElementById('header-progression'), state.progressionStatus, state.progression);
     renderProgressionPanel(document.getElementById('progression-panel'));
-    if (state.progressionDialog) renderProgressionPanel(state.progressionDialog.body);
     state.achievementsView?.render();
-}
-
-function openProgression() {
-    if (state.progressionDialog) return;
-    const popup = openDialog('Personal progression');
-    popup.body.classList.add('progression-panel');
-    popup.body.setAttribute('aria-live', 'polite');
-    state.progressionDialog = popup;
-    popup.dialog.addEventListener('close', () => { state.progressionDialog = null; }, { once: true });
-    loadProgression();
 }
 
 function renderProgressionPanel(panel) {
@@ -159,19 +149,7 @@ function renderProgressionPanel(panel) {
     levelLabel.textContent = `LV ${current.level}`;
     const rankLabel = document.createElement('span');
     rankLabel.textContent = `${current.rank.toUpperCase()} RANK`;
-    const bar = document.createElement('div');
-    bar.className = 'level-bar';
-    bar.setAttribute('role', 'progressbar');
-    bar.setAttribute('aria-label', `Progress to level ${current.level + 1}`);
-    bar.setAttribute('aria-valuemin', '0');
-    bar.setAttribute('aria-valuemax', String(current.xpForLevel));
-    bar.setAttribute('aria-valuenow', String(current.xpIntoLevel));
-    const fill = document.createElement('span');
-    fill.style.width = `${(current.xpIntoLevel / current.xpForLevel) * 100}%`;
-    bar.append(fill);
-    const levelXp = document.createElement('small');
-    levelXp.textContent = `${current.xpIntoLevel.toLocaleString()} / ${current.xpForLevel.toLocaleString()} XP`;
-    levelCard.append(levelLabel, rankLabel, bar, levelXp);
+    levelCard.append(levelLabel, rankLabel, ...levelProgress(current));
     if (summary.projectedXp !== summary.activeXp) {
         const projected = describeLevel(summary.projectedXp);
         const after = document.createElement('small');
@@ -201,7 +179,6 @@ function renderProgressionPanel(panel) {
     panel.append(stats);
 
     panel.append(button('View achievements and rewards', 'training-button', () => {
-        state.progressionDialog?.close();
         renderScreen('achievements');
         loadProgression();
     }));
@@ -310,7 +287,6 @@ async function finalizeLegacyDays(days, isToday = false) {
 }
 
 function renderData() {
-    document.getElementById('account-email').textContent = SupabaseAuth.session?.user?.email || '';
     document.getElementById('profile-email').textContent = SupabaseAuth.session?.user?.email || '';
     renderJournal();
     renderLibrary();
@@ -398,7 +374,7 @@ async function sharedDataChanged() {
     state.journalStatus = 'not-loaded';
     await loadTrainingWeek();
     if (['training', 'journal'].includes(state.activeScreen)) await loadJournal();
-    if (['system', 'achievements'].includes(state.activeScreen) || state.progressionDialog) await loadProgression();
+    await loadProgression();
 }
 
 function initializeDataViews() {
@@ -514,8 +490,6 @@ document.getElementById('sign-in-form').addEventListener('submit', async event =
     }
 });
 
-document.getElementById('open-progression').addEventListener('click', openProgression);
-
 document.getElementById('sign-out').addEventListener('click', async () => {
     try {
         await SupabaseAuth.signOut();
@@ -569,7 +543,7 @@ document.addEventListener('visibilitychange', async () => {
         updateSharedDataSnapshot();
         await loadTrainingWeek();
         if (['training', 'journal'].includes(state.activeScreen)) await loadJournal();
-        if (['system', 'achievements'].includes(state.activeScreen) || state.progressionDialog) await loadProgression();
+        await loadProgression();
         document.getElementById('connection-state').textContent = 'SYNCED';
     } catch (error) {
         document.getElementById('connection-state').textContent = 'OFFLINE';

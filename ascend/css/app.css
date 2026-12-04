@@ -94,29 +94,27 @@ button { color: inherit; }
 .brand-sigil > span { transform: rotate(-45deg); }
 .loading-mark { transform: rotate(45deg); }
 
-.account-control {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+.topbar { gap: 12px; }
+
+.header-progression {
+    display: grid;
+    flex: 1;
+    gap: 4px;
     min-width: 0;
-    color: var(--muted);
-    font-size: 12px;
+    max-width: 260px;
 }
 
-.account-email {
-    max-width: 132px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.header-progression-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 8px;
 }
 
-.online-mark {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--cyan);
-    box-shadow: 0 0 9px rgb(121 225 243 / 60%);
-}
+.header-progression-line strong { color: var(--gold); font: 15px Bahnschrift, "Arial Narrow", sans-serif; }
+.header-progression-line span { color: var(--lilac); font: 10px Consolas, monospace; letter-spacing: .1em; }
+.header-progression small { color: var(--muted); font: 9px Consolas, monospace; letter-spacing: .06em; text-align: right; }
 
 .icon-button {
     width: 44px;

@@ -431,6 +431,366 @@
       "sequence": 24,
       "supersetGroupId": "ss-1796281306550-4",
       "weight": 24
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356908_flvdqzdhf",
+      "id": "12151578-79d0-47f3-9103-fb17b2251518",
+      "reps": 24,
+      "sequence": 1,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769598356908_flvdqzdhf",
+        "1771392571053_o2wbozqmo"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:a95b1e89-45f3-4d8d-b361-b2be28acc4e3",
+      "weight": 50
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1771392571053_o2wbozqmo",
+      "id": "f907f8f3-f70b-47ab-86db-df9ab717813c",
+      "reps": 15,
+      "sequence": 2,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769598356908_flvdqzdhf",
+        "1771392571053_o2wbozqmo"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:a95b1e89-45f3-4d8d-b361-b2be28acc4e3",
+      "weight": 28
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356908_flvdqzdhf",
+      "id": "c434d1fb-aadc-4e8b-a965-b34e7a8fcb48",
+      "reps": 18,
+      "sequence": 3,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769598356908_flvdqzdhf",
+        "1771392571053_o2wbozqmo"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:a95b1e89-45f3-4d8d-b361-b2be28acc4e3",
+      "weight": 60
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1771392571053_o2wbozqmo",
+      "id": "eb7f1e2d-905d-4bcb-a330-668a7708e2fd",
+      "reps": 15,
+      "sequence": 4,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769598356908_flvdqzdhf",
+        "1771392571053_o2wbozqmo"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:a95b1e89-45f3-4d8d-b361-b2be28acc4e3",
+      "weight": 30
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356908_flvdqzdhf",
+      "id": "a3f74722-f8ea-4369-8462-5682a519b49d",
+      "reps": 12,
+      "sequence": 5,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769598356908_flvdqzdhf",
+        "1771392571053_o2wbozqmo"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:a95b1e89-45f3-4d8d-b361-b2be28acc4e3",
+      "weight": 70
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1771392571053_o2wbozqmo",
+      "id": "c89bf2ea-91a3-4f53-b0a7-96168c03a5b9",
+      "reps": 15,
+      "sequence": 6,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769598356908_flvdqzdhf",
+        "1771392571053_o2wbozqmo"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:a95b1e89-45f3-4d8d-b361-b2be28acc4e3",
+      "weight": 30
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1794490429770_p4wkt4359",
+      "id": "8e49224c-6f58-4a6f-b69c-1642080b2dc5",
+      "reps": 20,
+      "sequence": 7,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1794490429770_p4wkt4359",
+        "1769598356919_lateralraise"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:9e683574-a028-48e8-8e44-315dd0108f94",
+      "weight": 40
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356919_lateralraise",
+      "id": "dce46aa0-2694-4f54-9fc6-df23a1c2e36f",
+      "reps": 22,
+      "sequence": 8,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1794490429770_p4wkt4359",
+        "1769598356919_lateralraise"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:9e683574-a028-48e8-8e44-315dd0108f94",
+      "weight": 12
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1794490429770_p4wkt4359",
+      "id": "248f6750-8efa-4b86-9963-3024dc497d95",
+      "reps": 17,
+      "sequence": 9,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1794490429770_p4wkt4359",
+        "1769598356919_lateralraise"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:9e683574-a028-48e8-8e44-315dd0108f94",
+      "weight": 40
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356919_lateralraise",
+      "id": "5307bda2-b775-4c1c-808e-5f1d25f0c81b",
+      "reps": 20,
+      "sequence": 10,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1794490429770_p4wkt4359",
+        "1769598356919_lateralraise"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:9e683574-a028-48e8-8e44-315dd0108f94",
+      "weight": 12
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1794490429770_p4wkt4359",
+      "id": "4c928628-7280-4b5e-90d3-9d57db84d397",
+      "reps": 14,
+      "sequence": 11,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1794490429770_p4wkt4359",
+        "1769598356919_lateralraise"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:9e683574-a028-48e8-8e44-315dd0108f94",
+      "weight": 40
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356919_lateralraise",
+      "id": "b13846de-f8f8-45cb-99fe-75899f66108b",
+      "reps": 12,
+      "sequence": 12,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1794490429770_p4wkt4359",
+        "1769598356919_lateralraise"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:9e683574-a028-48e8-8e44-315dd0108f94",
+      "weight": 14
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356916_dumbbellflies",
+      "id": "0f6402f1-8d55-4764-8e75-38b177bcb310",
+      "reps": 41,
+      "sequence": 13,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769598356916_dumbbellflies",
+        "1769598356908_a2079ga75"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:ff432353-7755-4e62-b084-1323ff5dff65",
+      "weight": 12
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356908_a2079ga75",
+      "id": "03e1c0bf-cddd-4708-bd5b-4b7defc9418a",
+      "reps": 22,
+      "sequence": 14,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769598356916_dumbbellflies",
+        "1769598356908_a2079ga75"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:ff432353-7755-4e62-b084-1323ff5dff65",
+      "weight": 60
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356916_dumbbellflies",
+      "id": "3227e2ed-e3ae-4963-b323-8ceb58847059",
+      "reps": 20,
+      "sequence": 15,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769598356916_dumbbellflies",
+        "1769598356908_a2079ga75"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:ff432353-7755-4e62-b084-1323ff5dff65",
+      "weight": 20
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356908_a2079ga75",
+      "id": "8bf7d6ef-5c49-48dc-ba23-dddd87f2ceeb",
+      "reps": 16,
+      "sequence": 16,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769598356916_dumbbellflies",
+        "1769598356908_a2079ga75"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:ff432353-7755-4e62-b084-1323ff5dff65",
+      "weight": 80
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356916_dumbbellflies",
+      "id": "a99e76ef-3d0a-4102-9b44-59613784da86",
+      "reps": 23,
+      "sequence": 17,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769598356916_dumbbellflies",
+        "1769598356908_a2079ga75"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:ff432353-7755-4e62-b084-1323ff5dff65",
+      "weight": 14
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356908_a2079ga75",
+      "id": "e82e9edb-f225-4985-8fa6-53462208add1",
+      "reps": 12,
+      "sequence": 18,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769598356916_dumbbellflies",
+        "1769598356908_a2079ga75"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:ff432353-7755-4e62-b084-1323ff5dff65",
+      "weight": 80
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769759085099_6xqb1io2v",
+      "id": "5a4e9e18-02a8-495e-9cb6-94b21a8351a4",
+      "reps": 40,
+      "sequence": 19,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769759085099_6xqb1io2v",
+        "1769598356918_seatedumbpress"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:94969afc-82e6-4fc3-9a97-834d7c711c38",
+      "weight": 20
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356918_seatedumbpress",
+      "id": "50610976-7401-4e56-a57f-4bbbaf5ea9da",
+      "reps": 15,
+      "sequence": 20,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769759085099_6xqb1io2v",
+        "1769598356918_seatedumbpress"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:94969afc-82e6-4fc3-9a97-834d7c711c38",
+      "weight": 16
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769759085099_6xqb1io2v",
+      "id": "4156e757-0745-4137-9949-12bb1dd68041",
+      "reps": 25,
+      "sequence": 21,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769759085099_6xqb1io2v",
+        "1769598356918_seatedumbpress"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:94969afc-82e6-4fc3-9a97-834d7c711c38",
+      "weight": 24
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356918_seatedumbpress",
+      "id": "58208ece-b0d1-43f4-927e-f5e66db6ca76",
+      "reps": 15,
+      "sequence": 22,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769759085099_6xqb1io2v",
+        "1769598356918_seatedumbpress"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:94969afc-82e6-4fc3-9a97-834d7c711c38",
+      "weight": 16
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769759085099_6xqb1io2v",
+      "id": "4458faf6-f760-42bb-8b4b-028f24f7b94a",
+      "reps": 20,
+      "sequence": 23,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769759085099_6xqb1io2v",
+        "1769598356918_seatedumbpress"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:94969afc-82e6-4fc3-9a97-834d7c711c38",
+      "weight": 24
+    },
+    {
+      "date": "2026-12-07",
+      "exerciseId": "1769598356918_seatedumbpress",
+      "id": "173f9672-51d2-4d5c-bfe6-5e232c665545",
+      "reps": 15,
+      "sequence": 24,
+      "sessionId": "08e90ba5-969c-4af8-9262-5020830da783",
+      "source": "ascend",
+      "supersetExercises": [
+        "1769759085099_6xqb1io2v",
+        "1769598356918_seatedumbpress"
+      ],
+      "supersetGroupId": "08e90ba5-969c-4af8-9262-5020830da783:94969afc-82e6-4fc3-9a97-834d7c711c38",
+      "weight": 16
     }
   ]
 }

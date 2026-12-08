@@ -431,7 +431,6 @@ export function createTrainingView({
                 }
                 await controller.logSet(group.id, exerciseId, Number(reps.input.value),
                     weight ? Number(weight.input.value) : null, row.id);
-                focusRowId = controller.getRows(exerciseId).find(item => !item.workoutId)?.id || exerciseId;
                 announcement = `${exercise.name} set ${rowIndex + 1} saved.`;
             }, `Complete ${exercise.name} set ${rowIndex + 1}`, 'training-log');
             fields.append(log);
@@ -443,7 +442,6 @@ export function createTrainingView({
                 await controller.addRow(exerciseId, previousSetsFor(exerciseId));
                 focusRowId = controller.getRows(exerciseId).at(-1).id;
             }, `Add ${exercise.name} set`);
-            if (focusRowId === exerciseId) focusTarget = add;
             panel.append(add);
         }
         return panel;

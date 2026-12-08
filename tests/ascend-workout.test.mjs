@@ -28,7 +28,10 @@ class Node {
     remove() { this.parent.children = this.parent.children.filter(node => node !== this); }
     showModal() { this.open = true; }
     close() { this.open = false; this.listeners.close?.(); }
-    focus() { globalThis.document.activeElement = this; }
+    focus() {
+        globalThis.document.activeElement = this;
+        globalThis.document.focusCalls.push(this);
+    }
     async click() { if (!this.disabled) await this.listeners.click?.(); }
 }
 
@@ -46,6 +49,7 @@ async function fixture(t, {
     const body = new Node('body');
     globalThis.document = {
         body,
+        focusCalls: [],
         createElement: tag => new Node(tag),
         createElementNS: (_, tag) => new Node(tag)
     };
@@ -88,7 +92,7 @@ async function fixture(t, {
     view.render();
     const controls = label => find(root, node => node.tagName === 'button' &&
         (node.ownText === label || node.attributes['aria-label'] === label));
-    return { body, root, view, controller, journal, options, controls };
+    return { body, root, view, controller, journal, options, controls, focusCalls: document.focusCalls };
 }
 
 test('set rows hide only after acknowledgement, retain other edits and restore through one-step Undo', async t => {
@@ -99,7 +103,7 @@ test('set rows hide only after acknowledgement, retain other edits and restore t
         session: { id: 'active', status: 'active', date: '2026-12-01', revision: 1, layout: plannedLayout },
         goals: [{ exerciseId: 'press', goalVolume: 1200 }, { exerciseId: 'pull', goalVolume: null }], workouts: []
     };
-    const { root, view, controller, controls } = await fixture(t, {
+    const { root, view, controller, controls, focusCalls } = await fixture(t, {
         plannedLayout,
         catalog: [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }],
         rerenderOnChange: true,
@@ -131,18 +135,24 @@ test('set rows hide only after acknowledgement, retain other edits and restore t
     const rows = controller.getRows('press');
     await controller.saveRow('press', rows[1].id, { reps: '7' });
     view.render();
+    const focusCount = focusCalls.length;
     const saving = controls('Complete Press set 1')[0].click();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(rowNodes().length, 3);
     assert.equal(controls('Complete Press set 1')[0].disabled, true);
+    assert.equal(focusCalls.length, focusCount);
     acknowledge();
     await saving;
+    view.render();
+    assert.equal(focusCalls.length, focusCount);
     assert.equal(rowNodes().length, 2);
     assert.equal(controller.getRows('press')[1].reps, '7');
     assert.equal(controls('Undo last set').length, 1);
     await controls('Next exercise')[0].click();
     assert.equal(controls('Complete Pull-ups set 1').length, 1);
     await controls('Undo last set')[0].click();
+    assert.ok(focusCalls.length > focusCount);
+    assert.equal(document.activeElement.tagName, 'input');
     assert.equal(rowNodes().length, 3);
     assert.equal(controls('Undo last set').length, 0);
     assert.equal(snapshot.workouts.length, 0);
@@ -159,7 +169,7 @@ test('Complete waits for both superset exercises, Add set reopens entry and the 
         goals: [{ exerciseId: 'press', goalVolume: null }, { exerciseId: 'pull', goalVolume: null }],
         workouts: []
     };
-    const { view, controller, controls } = await fixture(t, {
+    const { view, controller, controls, focusCalls } = await fixture(t, {
         plannedLayout: pair, catalog,
         storage: {
             async reviewAscendSession() { return { ...snapshot, session: { ...snapshot.session, status: 'review' } }; }
@@ -177,7 +187,9 @@ test('Complete waits for both superset exercises, Add set reopens entry and the 
         if (id === 'press') assert.equal(controls('Complete superset').length, 0);
     }
     assert.equal(controls('Complete superset').length, 1);
+    const focusCount = focusCalls.length;
     await controls('Add Press set')[0].click();
+    assert.ok(focusCalls.length > focusCount);
     assert.equal(controls('Complete superset').length, 0);
     const extra = controller.getRows('press').at(-1);
     extra.workoutId = 'extra';
@@ -185,6 +197,40 @@ test('Complete waits for both superset exercises, Add set reopens entry and the 
     view.render();
     await controls('Complete superset')[0].click();
     assert.equal(controller.snapshot.session.status, 'review');
+});
+
+test('completing final weighted and bodyweight sets in a superset does not move focus', async t => {
+    const pair = [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }];
+    const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }];
+    const snapshot = {
+        session: { id: 'active', status: 'active', date: '2026-12-01', revision: 1, layout: pair },
+        goals: [{ exerciseId: 'press', goalVolume: null }, { exerciseId: 'pull', goalVolume: null }],
+        workouts: []
+    };
+    const { view, controller, controls, focusCalls } = await fixture(t, {
+        plannedLayout: pair,
+        catalog,
+        rerenderOnChange: true,
+        storage: {
+            async logAscendSet(request) {
+                snapshot.workouts.push({
+                    id: request.requestId, exerciseId: request.exerciseId, reps: request.reps, weight: request.weight
+                });
+                snapshot.session.revision++;
+            },
+            async getAscendSession() { return structuredClone(snapshot); }
+        }
+    });
+    controller.snapshot = structuredClone(snapshot);
+    view.render();
+    await controller.saveRow('press', controller.getRows('press')[0].id, { reps: '8', weight: '50' });
+    await controller.saveRow('pull', controller.getRows('pull')[0].id, { reps: '8' });
+
+    const focusCount = focusCalls.length;
+    await controls('Complete Press set 1')[0].click();
+    assert.equal(focusCalls.length, focusCount);
+    await controls('Complete Pull-ups set 1')[0].click();
+    assert.equal(focusCalls.length, focusCount);
 });
 
 test('invalid input stays editable and a weighted zero is accepted without creating an invalid pending request', async t => {

@@ -351,7 +351,7 @@ export function createTrainingView({
         root.append(plannerActions);
     }
 
-    function createInput(exercise, row, setNumber, field, labelText) {
+    function createInput(exercise, row, setNumber, field, labelText, onInput) {
         const label = element('label', 'set-field');
         const input = element('input', 'set-input');
         input.type = 'number';
@@ -364,6 +364,7 @@ export function createTrainingView({
         input.setAttribute('aria-label', `${exercise.name} set ${setNumber} ${labelText.toLowerCase()}`);
         if (field === 'reps' && row.id === focusRowId) focusTarget = input;
         input.addEventListener('input', () => {
+            onInput?.();
             controller.saveRow(exercise.id, row.id, { [field]: input.value }).catch(failure => notify(
                 `Could not save your input: ${failure.message}`, true
             ));
@@ -418,13 +419,28 @@ export function createTrainingView({
             if (row.workoutId) return;
             const fields = element('div', 'training-set-row');
             if (!exercise.requiresWeight) fields.classList.add('is-bodyweight');
-            const reps = createInput(exercise, row, rowIndex + 1, 'reps', 'Reps');
-            fields.append(reps.label);
+            let reps;
             let weight = null;
+            const contribution = element('small', 'set-volume-percent', '—');
+            const updateContribution = () => {
+                const repsValue = Number(reps.input.value);
+                const weightValue = weight ? Number(weight.input.value) : null;
+                if (!goal.goalVolume || reps.input.value === '' ||
+                    !Number.isInteger(repsValue) || repsValue <= 0 ||
+                    (weight && (weight.input.value === '' || !Number.isFinite(weightValue) || weightValue < 0))) {
+                    contribution.textContent = '—';
+                    return;
+                }
+                const setVolume = calculateVolume(exercise, [{ reps: repsValue, weight: weightValue }]).total;
+                contribution.textContent = `${Math.round(setVolume / goal.goalVolume * 100)}% of goal`;
+            };
+            reps = createInput(exercise, row, rowIndex + 1, 'reps', 'Reps', updateContribution);
+            fields.append(reps.label);
             if (exercise.requiresWeight) {
-                weight = createInput(exercise, row, rowIndex + 1, 'weight', 'kg');
+                weight = createInput(exercise, row, rowIndex + 1, 'weight', 'kg', updateContribution);
                 fields.append(weight.label);
             }
+            updateContribution();
             const log = action('✓', async () => {
                 if (reps.input.value === '' || (weight && weight.input.value === '')) {
                     throw new Error('Enter reps and weight before completing the set.');
@@ -433,7 +449,7 @@ export function createTrainingView({
                     weight ? Number(weight.input.value) : null, row.id);
                 announcement = `${exercise.name} set ${rowIndex + 1} saved.`;
             }, `Complete ${exercise.name} set ${rowIndex + 1}`, 'training-log');
-            fields.append(log);
+            fields.append(contribution, log);
             panel.append(fields);
         });
         if (rows.every(row => row.workoutId)) {

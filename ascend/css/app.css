@@ -553,13 +553,14 @@ button.art-button.planner-connector.is-unlinked:not(:disabled) { opacity: .38; f
 .goal-compact { flex: 0 0 auto; max-width: 48%; text-align: right; overflow-wrap: anywhere; }
 .goal-compact strong { display: block; color: var(--cyan); font: 700 21px Bahnschrift, "Arial Narrow", sans-serif; }
 .goal-compact small { display: block; color: var(--muted); font: 10px Consolas, monospace; }
-.training-set-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; align-items: center; gap: 6px; margin-top: 6px; }
-.training-set-row.is-bodyweight { grid-template-columns: minmax(0, 1fr) 44px; }
+.training-set-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) max-content 44px; align-items: center; gap: 6px; margin-top: 6px; }
+.training-set-row.is-bodyweight { grid-template-columns: minmax(0, 1fr) max-content 44px; }
 .session-undo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .session-undo span { min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
 .training-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .training-announcement:empty { display: none; }
 .set-field { min-width: 0; }
+.set-volume-percent { color: var(--cyan); font: 10px Consolas, monospace; text-align: center; white-space: nowrap; }
 .set-input {
     width: 100%;
     min-width: 0;

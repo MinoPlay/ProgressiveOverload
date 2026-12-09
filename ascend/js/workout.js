@@ -415,37 +415,42 @@ export function createTrainingView({
             return panel;
         }
         const rows = controller.getRows(exerciseId, previousSetsFor(exerciseId));
-        rows.forEach((row, rowIndex) => {
-            if (row.workoutId) return;
-            const fields = element('div', 'training-set-row');
-            if (!exercise.requiresWeight) fields.classList.add('is-bodyweight');
-            let reps;
-            let weight = null;
-            const contribution = element('small', 'set-volume-percent', '—');
-            const updateContribution = () => {
+        const entries = [];
+        const updateContributions = () => {
+            const volumes = entries.map(({ reps, weight }) => {
                 const repsValue = Number(reps.input.value);
                 const weightValue = weight ? Number(weight.input.value) : null;
                 if (!goal.goalVolume || reps.input.value === '' ||
                     !Number.isInteger(repsValue) || repsValue <= 0 ||
                     (weight && (weight.input.value === '' || !Number.isFinite(weightValue) || weightValue < 0))) {
-                    contribution.textContent = '—';
-                    contribution.setAttribute('data-projection', '');
-                    return;
+                    return null;
                 }
-                const setVolume = calculateVolume(exercise, [{ reps: repsValue, weight: weightValue }]).total;
-                const projectedVolume = total + setVolume;
-                const projection = projectedVolume > goal.goalVolume ? 'above'
-                    : projectedVolume < goal.goalVolume ? 'below' : '';
-                contribution.textContent = `${Math.round(setVolume / goal.goalVolume * 100)}%`;
-                contribution.setAttribute('data-projection', projection);
-            };
-            reps = createInput(exercise, row, rowIndex + 1, 'reps', 'Reps', updateContribution);
+                return calculateVolume(exercise, [{ reps: repsValue, weight: weightValue }]).total;
+            });
+            // Match the database's six-decimal volume comparisons.
+            const projectedVolume = Math.round(volumes.reduce((sum, volume) => sum + (volume ?? 0), total) * 1e6);
+            const goalVolume = Math.round(goal.goalVolume * 1e6);
+            const projection = projectedVolume > goalVolume ? 'above'
+                : projectedVolume < goalVolume ? 'below' : '';
+            entries.forEach(({ contribution }, index) => {
+                const volume = volumes[index];
+                contribution.textContent = volume === null ? '—' : `${Math.round(volume / goal.goalVolume * 100)}%`;
+                contribution.setAttribute('data-projection', volume === null ? '' : projection);
+            });
+        };
+        rows.forEach((row, rowIndex) => {
+            if (row.workoutId) return;
+            const fields = element('div', 'training-set-row');
+            if (!exercise.requiresWeight) fields.classList.add('is-bodyweight');
+            let weight = null;
+            const contribution = element('small', 'set-volume-percent', '—');
+            const reps = createInput(exercise, row, rowIndex + 1, 'reps', 'Reps', updateContributions);
             fields.append(contribution, reps.label);
             if (exercise.requiresWeight) {
-                weight = createInput(exercise, row, rowIndex + 1, 'weight', 'kg', updateContribution);
+                weight = createInput(exercise, row, rowIndex + 1, 'weight', 'kg', updateContributions);
                 fields.append(weight.label);
             }
-            updateContribution();
+            entries.push({ reps, weight, contribution });
             const log = action('✓', async () => {
                 if (reps.input.value === '' || (weight && weight.input.value === '')) {
                     throw new Error('Enter reps and weight before completing the set.');
@@ -457,6 +462,7 @@ export function createTrainingView({
             fields.append(log);
             panel.append(fields);
         });
+        updateContributions();
         if (rows.every(row => row.workoutId)) {
             panel.append(element('p', 'training-set-count', `${sets.length} sets saved`));
             const add = action('Add set', async () => {

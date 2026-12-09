@@ -276,6 +276,57 @@ test('set percentages precede reps and indicate whether saving the set would exc
     assert.equal(pullContribution.attributes['data-projection'], 'above');
 });
 
+test('all entered sets share the combined projected color and update without moving focus', async t => {
+    const { root, view, controller, focusCalls } = await fixture(t);
+    controller.snapshot = {
+        session: { id: 'active', status: 'active', date: '2026-12-01', revision: 1, layout },
+        goals: [{ exerciseId: 'press', goalVolume: 1000 }],
+        workouts: [{ id: 'saved', exerciseId: 'press', reps: 10, weight: 20 }]
+    };
+    view.render();
+    const inputs = find(root, node => node.tagName === 'input');
+    const contributions = find(root, node => node.className === 'set-volume-percent');
+    const enter = (input, value) => {
+        input.value = value;
+        input.listeners.input();
+    };
+    enter(inputs[0], '8');
+    enter(inputs[1], '50');
+    enter(inputs[2], '8');
+    enter(inputs[3], '48');
+    assert.deepEqual(contributions.map(node => node.attributes['data-projection']), ['below', 'below']);
+    enter(inputs[3], '50');
+    assert.deepEqual(contributions.map(node => node.textContent), ['40%', '40%']);
+    assert.deepEqual(contributions.map(node => node.attributes['data-projection']), ['', '']);
+    enter(inputs[3], '51');
+    assert.deepEqual(contributions.map(node => node.attributes['data-projection']), ['above', 'above']);
+    enter(inputs[3], '');
+    assert.deepEqual(contributions.map(node => node.attributes['data-projection']), ['below', '']);
+    assert.equal(contributions[1].textContent, '—');
+    assert.equal(focusCalls.length, 0);
+    view.render();
+    assert.deepEqual(find(root, node => node.className === 'set-volume-percent')
+        .map(node => node.attributes['data-projection']), ['below', '']);
+});
+
+test('decimal volume equal to the goal remains neutral', async t => {
+    const { root, view, controller } = await fixture(t);
+    controller.snapshot = {
+        session: { id: 'active', status: 'active', date: '2026-12-01', revision: 1, layout },
+        goals: [{ exerciseId: 'press', goalVolume: 0.3 }],
+        workouts: [{ id: 'saved', exerciseId: 'press', reps: 1, weight: 0.1 }]
+    };
+    view.render();
+    const inputs = find(root, node => node.tagName === 'input');
+    inputs[0].value = '1';
+    inputs[0].listeners.input();
+    inputs[1].value = '0.2';
+    inputs[1].listeners.input();
+    const contribution = find(root, node => node.className === 'set-volume-percent')[0];
+    assert.equal(contribution.textContent, '67%');
+    assert.equal(contribution.attributes['data-projection'], '');
+});
+
 test('invalid input stays editable and a weighted zero is accepted without creating an invalid pending request', async t => {
     const snapshot = {
         session: { id: 'active', status: 'active', date: '2026-12-01', revision: 1, layout },

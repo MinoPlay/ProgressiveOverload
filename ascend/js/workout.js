@@ -429,13 +429,18 @@ export function createTrainingView({
                     !Number.isInteger(repsValue) || repsValue <= 0 ||
                     (weight && (weight.input.value === '' || !Number.isFinite(weightValue) || weightValue < 0))) {
                     contribution.textContent = '—';
+                    contribution.setAttribute('data-projection', '');
                     return;
                 }
                 const setVolume = calculateVolume(exercise, [{ reps: repsValue, weight: weightValue }]).total;
-                contribution.textContent = `${Math.round(setVolume / goal.goalVolume * 100)}% of goal`;
+                const projectedVolume = total + setVolume;
+                const projection = projectedVolume > goal.goalVolume ? 'above'
+                    : projectedVolume < goal.goalVolume ? 'below' : '';
+                contribution.textContent = `${Math.round(setVolume / goal.goalVolume * 100)}%`;
+                contribution.setAttribute('data-projection', projection);
             };
             reps = createInput(exercise, row, rowIndex + 1, 'reps', 'Reps', updateContribution);
-            fields.append(reps.label);
+            fields.append(contribution, reps.label);
             if (exercise.requiresWeight) {
                 weight = createInput(exercise, row, rowIndex + 1, 'weight', 'kg', updateContribution);
                 fields.append(weight.label);
@@ -449,7 +454,7 @@ export function createTrainingView({
                     weight ? Number(weight.input.value) : null, row.id);
                 announcement = `${exercise.name} set ${rowIndex + 1} saved.`;
             }, `Complete ${exercise.name} set ${rowIndex + 1}`, 'training-log');
-            fields.append(contribution, log);
+            fields.append(log);
             panel.append(fields);
         });
         if (rows.every(row => row.workoutId)) {

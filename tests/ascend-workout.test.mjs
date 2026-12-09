@@ -233,33 +233,47 @@ test('completing final weighted and bodyweight sets in a superset does not move 
     assert.equal(focusCalls.length, focusCount);
 });
 
-test('set volume percentages update with entered weighted and bodyweight values', async t => {
+test('set percentages precede reps and indicate whether saving the set would exceed the goal', async t => {
     const pair = [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }];
     const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }];
     const { root, view, controller } = await fixture(t, { plannedLayout: pair, catalog });
     controller.snapshot = {
         session: { id: 'active', status: 'active', date: '2026-12-01', revision: 1, layout: pair },
         goals: [{ exerciseId: 'press', goalVolume: 1200 }, { exerciseId: 'pull', goalVolume: 12 }],
-        workouts: []
+        workouts: [
+            { id: 'press-saved', exerciseId: 'press', reps: 16, weight: 50 },
+            { id: 'pull-saved', exerciseId: 'pull', reps: 5, weight: null }
+        ]
     };
     view.render();
 
-    const pressReps = find(root, node => node.attributes['aria-label'] === 'Press set 1 reps')[0];
-    const pressWeight = find(root, node => node.attributes['aria-label'] === 'Press set 1 kg')[0];
-    const pullReps = find(root, node => node.attributes['aria-label'] === 'Pull-ups set 1 reps')[0];
+    const pressReps = find(root, node => node.attributes['aria-label'] === 'Press set 2 reps')[0];
+    const pressWeight = find(root, node => node.attributes['aria-label'] === 'Press set 2 kg')[0];
+    const pullReps = find(root, node => node.attributes['aria-label'] === 'Pull-ups set 2 reps')[0];
     const contributionFor = input => find(input.parent.parent, node => node.className === 'set-volume-percent')[0];
     const pressContribution = contributionFor(pressReps);
     const pullContribution = contributionFor(pullReps);
+    assert.equal(pressReps.parent.parent.children[0], pressContribution);
+    assert.equal(pullReps.parent.parent.children[0], pullContribution);
     assert.deepEqual([pressContribution.textContent, pullContribution.textContent], ['—', '—']);
     pressReps.value = '8';
     pressReps.listeners.input();
     assert.equal(pressContribution.textContent, '—');
-    pressWeight.value = '50';
-    pressWeight.listeners.input();
-    assert.equal(pressContribution.textContent, '33% of goal');
+    for (const [weight, percentage, projection] of [
+        ['48', '32%', 'below'],
+        ['50', '33%', ''],
+        ['50.01', '33%', 'above'],
+        ['', '—', '']
+    ]) {
+        pressWeight.value = weight;
+        pressWeight.listeners.input();
+        assert.equal(pressContribution.textContent, percentage);
+        assert.equal(pressContribution.attributes['data-projection'], projection);
+    }
     pullReps.value = '8';
     pullReps.listeners.input();
-    assert.equal(pullContribution.textContent, '67% of goal');
+    assert.equal(pullContribution.textContent, '67%');
+    assert.equal(pullContribution.attributes['data-projection'], 'above');
 });
 
 test('invalid input stays editable and a weighted zero is accepted without creating an invalid pending request', async t => {

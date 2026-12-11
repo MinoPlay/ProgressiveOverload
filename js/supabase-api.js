@@ -51,6 +51,27 @@ export const SupabaseAPI = {
     },
 
     /**
+     * Load the user's most recently completed Ascend session, if one exists.
+     * @returns {Promise<object|null>}
+     */
+    async getLatestCompletedAscendSession() {
+        const userId = SupabaseAuth.getUserId();
+        const client = await getSupabaseClient();
+        const { data, error } = await client
+            .from('ascend_sessions')
+            .select('id')
+            .eq('user_id', userId)
+            .eq('source', 'ascend')
+            .eq('status', 'completed')
+            .order('completed_at', { ascending: false, nullsFirst: false })
+            .order('id', { ascending: false })
+            .limit(1);
+        if (error) this._throw(error);
+        if (data.length === 0) return null;
+        return this.getAscendSession(data[0].id);
+    },
+
+    /**
      * Load a complete authenticated Ascend session snapshot.
      * @param {string} sessionId
      * @returns {Promise<object>}

@@ -13,4 +13,3 @@
 .insight-value.is-up { color: var(--success); }
 .insight-value.is-down { color: var(--danger); }
 .insight-warning { margin: 0; color: var(--gold); font-size: 11px; }
-#achievements-view > .progression-panel { margin-bottom: 12px; }

@@ -44,6 +44,10 @@
 .achievement-earned-row .achievement-crest { grid-row: span 2; width: 54px; height: 54px; }
 .achievement-earned-row strong { font-size: 13px; }
 .achievement-earned-row .achievement-reward { font-size: 10px; }
+.achievement-notification { position: relative; margin: 6px 0 10px; overflow-wrap: anywhere; }
+.achievement-notification > :is(.eyebrow, h3) { padding-inline: 44px; text-align: center; }
+.achievement-dismiss { position: absolute; inset-block-start: 4px; inset-inline-end: 4px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; font: 24px/1 sans-serif; cursor: pointer; }
+.achievement-dismiss:hover { background: rgb(182 160 255 / 18%); }
 .achievement-xp-lines { margin-top: 14px; text-align: left; font-size: 12px; }
 .achievement-xp-lines p { display: flex; justify-content: space-between; gap: 12px; margin: 8px 0; }
 :is(.achievement-category, .achievement-card):focus-visible { outline: 2px solid #efd0ff; outline-offset: 3px; }

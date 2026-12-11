@@ -43,11 +43,12 @@ export function achievementCrest(category, className = '') {
 }
 
 /**
- * Add a batch of newly earned achievements to the existing completion dialog.
+ * Add a batch of newly earned achievements.
  * @param {HTMLElement} root
  * @param {Array<object>} achievements
+ * @param {Function} [onDismiss]
  */
-export function appendAchievementRewards(root, achievements) {
+export function appendAchievementRewards(root, achievements, onDismiss) {
     if (!achievements.length) return;
     const section = element('section', 'achievement-reveal');
     section.append(element('p', 'eyebrow', 'ACHIEVEMENT UNLOCKED'),
@@ -61,6 +62,13 @@ export function appendAchievementRewards(root, achievements) {
         list.append(row);
     });
     section.append(list);
+    if (onDismiss) {
+        section.classList.add('achievement-notification');
+        section.append(button('×', 'achievement-dismiss', () => {
+            section.remove();
+            onDismiss();
+        }, 'Dismiss achievement notification'));
+    }
     root.append(section);
 }
 

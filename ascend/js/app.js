@@ -4,7 +4,7 @@ import { SupabaseAuth } from '../../js/supabase-auth.js';
 import { Storage } from '../../js/storage.js';
 import { isSupabaseConfigured } from '../../js/config.js';
 import { describeLevel } from './progression.js';
-import { levelProgress, renderHeaderProgression } from './header-progression.js';
+import { renderHeaderProgression } from './header-progression.js';
 import { createSessionController } from './session-controller.js';
 import { openPendingJournal } from './pending-journal.js';
 import { createTrainingView } from './workout.js';
@@ -41,7 +41,11 @@ const state = {
     weekXp: 0,
     weekStatus: 'not-loaded',
     weekError: '',
-    weekRequest: 0
+    weekRequest: 0,
+    lastSession: null,
+    lastSessionStatus: 'not-loaded',
+    lastSessionError: '',
+    lastSessionRequest: 0
 };
 
 const authView = document.getElementById('auth-view');
@@ -115,16 +119,11 @@ function renderLibrary() {
 
 function renderProgression() {
     renderHeaderProgression(document.getElementById('header-progression'), state.progressionStatus, state.progression);
-    renderProgressionPanel(document.getElementById('progression-panel'));
     state.achievementsView?.render();
 }
 
 function renderProgressionPanel(panel) {
     panel.replaceChildren();
-    const title = document.createElement('p');
-    title.className = 'eyebrow';
-    title.textContent = 'PERSONAL PROGRESSION';
-    panel.append(title);
     if (state.progressionStatus === 'loading' || state.progressionStatus === 'not-loaded') {
         panel.append(Object.assign(document.createElement('p'), {
             className: 'muted',
@@ -148,22 +147,13 @@ function renderProgressionPanel(panel) {
     }
 
     const summary = state.progression;
-    const current = describeLevel(summary.activeXp);
-    const levelCard = document.createElement('div');
-    levelCard.className = 'level-card';
-    const levelLabel = document.createElement('strong');
-    levelLabel.textContent = `LV ${current.level}`;
-    const rankLabel = document.createElement('span');
-    rankLabel.textContent = `${current.rank.toUpperCase()} RANK`;
-    levelCard.append(levelLabel, rankLabel, ...levelProgress(current));
     if (summary.projectedXp !== summary.activeXp) {
         const projected = describeLevel(summary.projectedXp);
         const after = document.createElement('small');
-        after.className = 'level-after';
+        after.className = 'progression-after';
         after.textContent = `After review: LV ${projected.level} · ${projected.rank.toUpperCase()} RANK`;
-        levelCard.append(after);
+        panel.append(after);
     }
-    panel.append(levelCard);
 
     const stats = document.createElement('div');
     stats.className = 'progression-stats';
@@ -225,13 +215,6 @@ function renderProgressionPanel(panel) {
         finalize.addEventListener('click', () => finalizeLegacyDays([summary.todayLegacyDay], true));
         today.append(copy, finalize);
         panel.append(today);
-    }
-
-    if (!summary.pendingLegacyDays.length && !summary.unfinalizedTodaySets) {
-        const message = document.createElement('p');
-        message.className = 'muted';
-        message.textContent = 'Progression reflects finalized days and completed sessions. Nothing is awarded from a preview.';
-        panel.append(message);
     }
 }
 
@@ -368,6 +351,24 @@ async function loadTrainingWeek() {
     state.trainingView?.render();
 }
 
+async function loadLastSession() {
+    const request = ++state.lastSessionRequest;
+    state.lastSessionStatus = 'loading';
+    state.trainingView?.render();
+    try {
+        const snapshot = await Storage.getLatestCompletedAscendSession();
+        if (request !== state.lastSessionRequest || accountChanged) return;
+        state.lastSession = snapshot;
+        state.lastSessionStatus = 'ready';
+        state.lastSessionError = '';
+    } catch (error) {
+        if (request !== state.lastSessionRequest || accountChanged) return;
+        state.lastSessionStatus = 'error';
+        state.lastSessionError = error.message;
+    }
+    state.trainingView?.render();
+}
+
 async function loadLayout(groups, warnings = []) {
     if (!state.trainingView) throw new Error('Training is unavailable. Reload before loading a plan.');
     const loaded = await state.trainingView.loadLayout(groups, warnings);
@@ -382,6 +383,7 @@ async function sharedDataChanged() {
     updateSharedDataSnapshot();
     state.journalStatus = 'not-loaded';
     await loadTrainingWeek();
+    await loadLastSession();
     if (['training', 'journal', 'insights'].includes(state.activeScreen)) await loadJournal();
     await loadProgression();
 }
@@ -521,6 +523,9 @@ document.getElementById('sign-out').addEventListener('click', async () => {
         state.journalStatus = 'not-loaded';
         state.progressionRequest++;
         state.weekRequest++;
+        state.lastSessionRequest++;
+        state.lastSession = null;
+        state.lastSessionStatus = 'not-loaded';
         state.progression = null;
         state.progressionStatus = 'not-loaded';
         showView('auth');
@@ -560,6 +565,7 @@ document.addEventListener('visibilitychange', async () => {
         await Storage.refreshFromRemote();
         updateSharedDataSnapshot();
         await loadTrainingWeek();
+        await loadLastSession();
         if (['training', 'journal', 'insights'].includes(state.activeScreen)) await loadJournal();
         await loadProgression();
         document.getElementById('connection-state').textContent = 'SYNCED';
@@ -607,7 +613,13 @@ async function initialize() {
                         state.journalStatus = 'not-loaded';
                         if (['training', 'journal', 'insights'].includes(state.activeScreen)) loadJournal();
                         loadTrainingWeek().catch(error => showToast(`Could not load weekly training: ${error.message}`, true));
-                        if (snapshot.session.status === 'completed') loadProgression();
+                        if (snapshot.session.status === 'completed') {
+                            state.lastSessionRequest++;
+                            state.lastSession = snapshot;
+                            state.lastSessionStatus = 'ready';
+                            state.lastSessionError = '';
+                            loadProgression();
+                        }
                     }
                 }
             });
@@ -618,10 +630,6 @@ async function initialize() {
                 notify: showToast,
                 isReadyToStart: () => state.progressionStatus === 'ready'
                     && state.progression?.pendingLegacyDays.length === 0,
-                onReviewHistory: () => {
-                    renderScreen('achievements');
-                    loadProgression();
-                },
                 getHistoryWorkouts: () => state.workouts,
                 getHistoryStatus: () => state.journalStatus,
                 getHistoryError: () => state.journalError,
@@ -631,6 +639,11 @@ async function initialize() {
                 getWeekStatus: () => state.weekStatus,
                 getWeekError: () => state.weekError,
                 onRetryWeek: loadTrainingWeek,
+                getLastSession: () => state.lastSession,
+                getLastSessionStatus: () => state.lastSessionStatus,
+                getLastSessionError: () => state.lastSessionError,
+                onRetryLastSession: loadLastSession,
+                renderProgression: renderProgressionPanel,
                 isVisible: () => state.activeScreen === 'training' && !appView.hidden
             });
             await state.controller.load();
@@ -645,6 +658,7 @@ async function initialize() {
         }
         await loadProgression();
         await loadTrainingWeek();
+        await loadLastSession();
         showView('app');
         renderScreen(state.activeScreen);
         if (['training', 'journal', 'insights'].includes(state.activeScreen)) loadJournal();

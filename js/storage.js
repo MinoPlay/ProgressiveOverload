@@ -33,6 +33,14 @@ export const Storage = {
     },
 
     /**
+     * Load the most recently completed Ascend training session.
+     * @returns {Promise<object|null>}
+     */
+    async getLatestCompletedAscendSession() {
+        return SupabaseAPI.getLatestCompletedAscendSession();
+    },
+
+    /**
      * Load a saved Ascend training session.
      * @param {string} sessionId
      * @returns {Promise<object>}

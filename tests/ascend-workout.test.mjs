@@ -19,6 +19,7 @@ class Node {
     }
     set textContent(value) { this.ownText = value; this.children = []; }
     get textContent() { return this.ownText + this.children.map(node => node.textContent).join(' '); }
+    get firstChild() { return this.children[0] ?? null; }
     setAttribute(name, value) { this.attributes[name] = value; }
     addEventListener(name, callback) { this.listeners[name] = callback; }
     append(...nodes) { nodes.forEach(node => { node.parent = this; }); this.children.push(...nodes); }
@@ -32,11 +33,18 @@ class Node {
         globalThis.document.activeElement = this;
         globalThis.document.focusCalls.push(this);
     }
+    scrollIntoView() { this.scrolledIntoView = true; }
     async click() { if (!this.disabled) await this.listeners.click?.(); }
 }
 
 function find(root, predicate) {
     return [root, ...root.children.flatMap(child => find(child, predicate))].filter(predicate);
+}
+
+function toggleTrainingSummary(root, open = true) {
+    const [panel] = find(root, node => node.className === 'training-summary');
+    panel.open = open;
+    panel.listeners.toggle();
 }
 
 async function fixture(t, {
@@ -358,65 +366,38 @@ test('invalid input stays editable and a weighted zero is accepted without creat
     assert.equal(find(root, node => node.className === 'training-set-row').length, 2);
 });
 
-test('weekly balance starts expanded and remembers collapse and expansion across views and rerenders', async t => {
-    const { root, view, controls, controller } = await fixture(t);
-    const toggle = controls('This week · muscle balance')[0];
-    assert.ok(toggle);
-    assert.equal(toggle.attributes['aria-expanded'], 'true');
-    const content = find(root, node => node.id === toggle.attributes['aria-controls'])[0];
-    assert.match(content.textContent, /No muscle data/);
-    await toggle.click();
-    assert.equal(toggle.attributes['aria-expanded'], 'false');
-    assert.equal(content.hidden, true);
-    assert.equal(content.textContent, '');
-    view.render();
-    assert.equal(controls('This week · muscle balance')[0].attributes['aria-expanded'], 'false');
-
-    const reload = () => createTrainingView({
-        root, controller, getExercises: () => exercises, notify: () => {}
-    }).render();
-    reload();
-    assert.equal(controls('This week · muscle balance')[0].attributes['aria-expanded'], 'false');
-    await controls('This week · muscle balance')[0].click();
-    reload();
-    assert.equal(controls('This week · muscle balance')[0].attributes['aria-expanded'], 'true');
-});
-
-test('collapsed weekly balance hides loading, error, empty and chart content without reading workouts', async t => {
+test('Training Summary renders weekly states and charts only while expanded', async t => {
     let status = 'loading';
     let reads = 0;
+    let retries = 0;
     const { root, view, controls } = await fixture(t, {
         trainingOptions: {
             getWeekStatus: () => status,
             getWeekError: () => 'Weekly data unavailable',
-            getWeekWorkouts: () => { reads++; return [{ exerciseId: 'press', date: '2026-12-01', reps: 5, weight: 50 }]; }
+            getWeekWorkouts: () => { reads++; return [{ exerciseId: 'press', date: '2026-12-01', reps: 5, weight: 50 }]; },
+            onRetryWeek: () => { retries++; }
         }
     });
+    assert.doesNotMatch(root.textContent, /Loading this week/);
+    toggleTrainingSummary(root);
     assert.match(root.textContent, /Loading this week/);
-    await controls('This week · muscle balance')[0].click();
+    status = 'error';
+    view.render();
+    assert.match(root.textContent, /Weekly data unavailable/);
+    await controls('Retry')[0].click();
+    assert.equal(retries, 1);
+    toggleTrainingSummary(root, false);
     for (status of ['error', 'ready']) {
         view.render();
         assert.doesNotMatch(root.textContent, /Loading this week|Weekly data unavailable|No muscle data|Loading chart/);
         assert.equal(find(root, node => node.tagName === 'canvas').length, 0);
     }
     assert.equal(reads, 0);
-    await controls('This week · muscle balance')[0].click();
+    toggleTrainingSummary(root);
     assert.equal(reads, 1);
     assert.equal(find(root, node => node.tagName === 'canvas').length, 1);
-    await controls('This week · muscle balance')[0].click();
+    toggleTrainingSummary(root, false);
     assert.equal(find(root, node => node.tagName === 'canvas').length, 0);
-});
-
-test('weekly preference write failure is reported without blocking the disclosure', async t => {
-    const notifications = [];
-    const { controls } = await fixture(t, {
-        trainingOptions: { notify: (...args) => notifications.push(args) }
-    });
-    localStorage.setItem = () => { throw new Error('Storage unavailable'); };
-    await controls('This week · muscle balance')[0].click();
-    assert.equal(controls('This week · muscle balance')[0].attributes['aria-expanded'], 'false');
-    assert.match(notifications[0][0], /Storage unavailable/);
-    assert.equal(notifications[0][1], true);
 });
 
 test('planner actions share one bottom group and saved-plan actions are absent throughout Train', async t => {
@@ -500,6 +481,140 @@ test('Clear cannot discard an active/review session or bypass pending-operation 
         assert.equal(controller.snapshot.session.date, '2026-11-29');
         assert.equal(find(root, node => node.className === 'week-overview').length, 0);
     }
+});
+
+test('idle Train shows an achievement notice above the progression, workout and muscle balance disclosure', async t => {
+    const lastSession = {
+        session: {
+            id: 'last', date: '2026-12-09', status: 'completed', layout, completionXpAwarded: 125,
+            completionRewards: { totalXp: 125, essence: 16,
+                achievements: [{ name: 'Strong start', category: 'training', xp: 25, essence: 16 }],
+                xpLines: [{ key: 'day:2026-12-09', label: 'Training day', amount: 100 }] }
+        },
+        goals: [], workouts: [{ exerciseId: 'press', reps: 5, weight: 82.5 }, { exerciseId: 'press', reps: 4, weight: 80 }]
+    };
+    const { body, root, view, controller, controls } = await fixture(t, { trainingOptions: {
+        getLastSession: () => lastSession,
+        isReadyToStart: () => false,
+        renderProgression: panel => panel.append(new Node('p'))
+    } });
+    const sections = root.children.map(node => node.className);
+    assert.deepEqual(sections.slice(0, 2), ['achievement-reveal achievement-notification', 'training-summary']);
+    assert.ok(sections.indexOf('planner-list') > 1);
+    const [achievements, overview] = root.children;
+    assert.equal(overview.tagName, 'details');
+    assert.equal(overview.open, false);
+    assert.equal(overview.children[0].tagName, 'summary');
+    assert.deepEqual(find(overview, node => node.tagName === 'details'), [overview]);
+    const [progression, summary, week] = overview.children[1].children;
+    assert.deepEqual(find(root, node => node.className === 'week-overview'), [week]);
+    assert.match(week.textContent, /THIS WEEK · MUSCLE BALANCE/);
+    assert.match(achievements.textContent, /ACHIEVEMENT UNLOCKED.*Strong start/);
+    assert.equal(find(achievements, node => node.tagName === 'h3')[0].textContent, 'Strong start');
+    assert.match(progression.textContent, /PERSONAL PROGRESSION/);
+    assert.match(summary.textContent, /PREVIOUS WORKOUT · 2026-12-09/);
+    assert.match(summary.textContent, /732\.5.*Weighted volume/);
+    assert.match(summary.textContent, /2.*Sets/);
+    assert.match(summary.textContent, /\+125.*XP earned/);
+    assert.doesNotMatch(summary.textContent, /XP breakdown|Training day|View details|Strong start/);
+    const [essence] = find(summary, node => node.className === 'completion-stat essence');
+    assert.equal(essence.tagName, 'div');
+    assert.equal(essence.textContent.trim(), '+16 Essence crystals');
+    assert.equal(progression.children[1].children.length, 1);
+    assert.equal(find(body, node => node.tagName === 'dialog').length, 0);
+
+    await controls('Review history')[0].click();
+    assert.equal(overview.open, true);
+    assert.equal(overview.scrolledIntoView, true);
+    view.render();
+    assert.equal(root.children[1].open, true);
+    assert.match(root.children[1].textContent, /No muscle data saved this week/);
+    const xp = find(root, node => node.attributes['aria-label'] === 'XP earned: view breakdown')[0];
+    assert.equal(xp.tagName, 'button');
+    assert.equal(xp.attributes['aria-haspopup'], 'dialog');
+    await xp.click();
+    const popup = find(body, node => node.tagName === 'dialog')[0];
+    assert.equal(popup.open, true);
+    assert.match(popup.textContent, /XP breakdown.*Training day.*\+100 XP/);
+    view.dispose();
+    assert.equal(popup.open, false);
+
+    root.children[1].open = false;
+    view.render();
+    assert.equal(root.children[1].open, false);
+    controller.snapshot = { session: { status: 'active', id: 'active', date: '2026-12-11', layout },
+        goals: [{ exerciseId: 'press', goalVolume: null }], workouts: [] };
+    view.render();
+    assert.equal(find(root, node => node.className === 'training-summary').length, 0);
+});
+
+test('dismissing a Train achievement notice persists for that workout but does not hide later unlocks', async t => {
+    let session = {
+        id: 'last', date: '2026-12-09', completionXpAwarded: 100,
+        completionRewards: { xpLines: [], essence: 1,
+            achievements: [{ name: 'Strong start', category: 'training', xp: 100, essence: 1 }] }
+    };
+    const trainingOptions = { getLastSession: () => ({ session, workouts: [] }) };
+    const { root, view, controller, controls } = await fixture(t, { trainingOptions });
+    const notices = () => controls('Dismiss achievement notification');
+    assert.equal(notices()[0].ownText, '×');
+    await notices()[0].click();
+    assert.equal(notices().length, 0);
+    assert.equal(document.activeElement, root.children[0].firstChild);
+    view.render();
+    assert.equal(notices().length, 0);
+
+    const reopened = createTrainingView({ root, controller, getExercises: () => exercises, notify: () => {}, ...trainingOptions });
+    reopened.render();
+    assert.equal(notices().length, 0);
+    session = { ...session, id: 'next', date: '2026-12-10', completionRewards: {
+        ...session.completionRewards, achievements: [{ name: 'Next milestone', category: 'training', xp: 100, essence: 1 }]
+    } };
+    reopened.render();
+    assert.equal(notices().length, 1);
+    assert.match(root.children[0].textContent, /Next milestone/);
+});
+
+test('previous workout XP popup explains already-earned daily rewards and does not invent old receipts', async t => {
+    const lastSession = {
+        session: { id: 'last', date: '2026-12-09', completionXpAwarded: 0,
+            completionRewards: { xpLines: [], achievements: [], essence: 0 } },
+        workouts: []
+    };
+    const { body, root, view } = await fixture(t, { trainingOptions: { getLastSession: () => lastSession } });
+    assert.equal(find(root, node => node.className === 'achievement-reveal').length, 0);
+    assert.equal(find(root, node => node.className === 'completion-stat essence').length, 0);
+    const xp = () => find(root, node => node.attributes['aria-label'] === 'XP earned: view breakdown');
+    await xp()[0].click();
+    const popup = find(body, node => node.tagName === 'dialog')[0];
+    assert.match(popup.textContent, /Daily rewards already earned/);
+    popup.close();
+    lastSession.session.completionRewards = null;
+    lastSession.session.completionXpAwarded = null;
+    view.render();
+    assert.equal(xp().length, 0);
+    assert.match(root.textContent, /Unavailable.*XP earned/);
+});
+
+test('previous workout reports loading, empty and failed reads with retry without blocking planning', async t => {
+    let status = 'loading';
+    let retries = 0;
+    const { root, view, controls } = await fixture(t, { trainingOptions: {
+        getLastSessionStatus: () => status,
+        getLastSessionError: () => 'Network down',
+        onRetryLastSession: () => { retries++; }
+    } });
+    const summary = () => find(root, node => node.className === 'last-session')[0];
+    assert.match(summary().textContent, /Loading previous workout/);
+    status = 'ready';
+    view.render();
+    assert.match(summary().textContent, /No completed workouts yet/);
+    status = 'error';
+    view.render();
+    assert.match(summary().textContent, /Could not load previous workout: Network down/);
+    await find(summary(), node => node.tagName === 'button' && node.ownText === 'Retry')[0].click();
+    assert.equal(retries, 1);
+    assert.equal(controls('Start session')[0].disabled, false);
 });
 
 test('supersets keep planner progression but active training shows compact headers without progression charts', async t => {
@@ -886,6 +1001,7 @@ test('weekly balance plots only sessions and shows sets, training XP and this we
             getWeekXp: () => 1250
         }
     });
+    toggleTrainingSummary(root);
     const canvas = find(root, node => node.tagName === 'canvas');
     assert.equal(canvas.length, 1);
     assert.equal(canvas[0].attributes['aria-label'], 'Sessions chart');
@@ -899,6 +1015,7 @@ test('weekly stats render without chart data and report unavailable volume inste
     const { root } = await fixture(t, {
         trainingOptions: { getWeekWorkouts: () => [{ exerciseId: 'gone', date: '2026-12-01', reps: 5, weight: 50 }] }
     });
+    toggleTrainingSummary(root);
     assert.match(root.textContent, /No muscle data saved this week/);
     const stats = find(root, node => node.className === 'week-stats')[0];
     assert.match(stats.textContent, /Sets\s+1/);

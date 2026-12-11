@@ -37,7 +37,6 @@ export function createTrainingView({
     getExercises,
     notify,
     isReadyToStart = () => true,
-    onReviewHistory = () => {},
     getHistoryWorkouts = () => [],
     getHistoryStatus = () => 'ready',
     getHistoryError = () => '',
@@ -47,6 +46,11 @@ export function createTrainingView({
     getWeekStatus = () => 'ready',
     getWeekError = () => '',
     onRetryWeek = () => {},
+    getLastSession = () => null,
+    getLastSessionStatus = () => 'ready',
+    getLastSessionError = () => '',
+    onRetryLastSession = () => {},
+    renderProgression = () => {},
     isVisible = () => true
 }) {
     let groups = [];
@@ -56,19 +60,15 @@ export function createTrainingView({
     let error = '';
     let restored = false;
     let completionDialog = null;
+    let xpDialog = null;
     let historyDialog = null;
     let focusRowId = null;
     let focusTarget = null;
     let announcement = '';
+    let trainingSummary = null;
     const shownCompletions = new Set();
+    const dismissedAchievementSessions = new Set();
     const charts = createChartRenderer({ root });
-    const weekPreferenceKey = 'ascend:week-balance-collapsed';
-    let weekCollapsed = false;
-    try {
-        weekCollapsed = localStorage.getItem(weekPreferenceKey) === 'true';
-    } catch (failure) {
-        notify(`Could not restore weekly balance preference: ${failure.message}`, true);
-    }
 
     function exerciseById(id) {
         const exercise = getExercises().find(item => item.id === id);
@@ -308,7 +308,10 @@ export function createTrainingView({
         if (!isEditing && !isReadyToStart()) {
             const review = element('div', 'training-message', 'Review and finalize past workout history before starting a new session.');
             review.setAttribute('role', 'status');
-            review.append(button('Review history', 'training-button', onReviewHistory));
+            review.append(button('Review history', 'training-button', () => {
+                trainingSummary.open = true;
+                trainingSummary.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }));
             root.append(review);
         }
         plannerActions.classList.add('planner-bottom-actions');
@@ -523,35 +526,6 @@ export function createTrainingView({
         historyDialog = null;
     }
 
-    function renderWeekSummary() {
-        const summary = element('section', 'week-overview');
-        const heading = element('h2');
-        const content = element('div');
-        content.id = 'week-balance-content';
-        const label = 'This week · muscle balance';
-        const toggle = button(label, 'week-toggle', () => {
-            weekCollapsed = !weekCollapsed;
-            try {
-                localStorage.setItem(weekPreferenceKey, String(weekCollapsed));
-            } catch (failure) {
-                notify(`Could not save weekly balance preference: ${failure.message}`, true);
-            }
-            update();
-        }, label);
-        toggle.setAttribute('aria-controls', content.id);
-        function update() {
-            toggle.setAttribute('aria-expanded', String(!weekCollapsed));
-            charts.destroyWithin(content);
-            content.replaceChildren();
-            content.hidden = weekCollapsed;
-            if (!weekCollapsed) renderWeekContent(content);
-        }
-        heading.append(toggle);
-        summary.append(heading, content);
-        root.append(summary);
-        update();
-    }
-
     function renderWeekContent(summary) {
         const status = getWeekStatus();
         if (status !== 'ready') {
@@ -699,10 +673,9 @@ export function createTrainingView({
     }
 
     function showCompletion() {
-        const { session, workouts } = controller.snapshot;
+        const { session } = controller.snapshot;
         if (controller.busy || controller.pending || shownCompletions.has(session.id)) return;
 
-        const summary = summarizeSession(getExercises(), workouts);
         const { dialog, body, close } = openDialog('Workout complete');
         completionDialog = dialog;
         dialog.classList.add('completion-dialog');
@@ -713,35 +686,63 @@ export function createTrainingView({
         hero.append(sigil);
         dialog.prepend(hero);
         body.append(element('p', 'completion-subtitle', 'Session saved'));
+        appendSessionSummary(body, controller.snapshot);
+        body.append(action('Continue', () => {
+            planAnotherSession();
+            close();
+        }, null, 'completion-continue'));
+        shownCompletions.add(session.id);
+    }
 
+    function appendXpLines(body, receipt, number) {
+        receipt.xpLines.forEach(line => {
+            const row = element('p', '');
+            row.append(element('span', '', line.label), element('strong', '', `+${number(line.amount)} XP`));
+            body.append(row);
+        });
+        if (!receipt.xpLines.length) {
+            body.append(element('p', 'muted', 'Daily rewards already earned. Your sets are saved.'));
+        }
+    }
+
+    /** Append the saved-session totals, rewards and set details shared by the completion popup and Train. */
+    function appendSessionSummary(body, { session, workouts }, previousWorkout = false) {
+        const summary = summarizeSession(getExercises(), workouts);
+        const receipt = session.completionRewards;
         const stats = element('div', 'completion-stats');
         const number = (value, maximumSignificantDigits = 15) => value === null
             ? 'Unavailable'
             : value.toLocaleString(undefined, { maximumSignificantDigits });
-        [
+        const cards = [
             ['Weighted volume · kg×reps', number(summary.weightedVolume), 'wide'],
             ['Unweighted reps', number(summary.unweightedReps), 'wide'],
             ['Sets', number(summary.setCount), ''],
             ['Exercises', number(summary.exerciseCount), ''],
             ['XP earned', session.completionXpAwarded == null ? 'Unavailable' : `+${number(session.completionXpAwarded)}`, 'xp']
-        ].forEach(([label, value, variant]) => {
-            const card = element('div', `completion-stat ${variant}`);
+        ];
+        if (previousWorkout && receipt?.essence) {
+            cards.push(['Essence crystals', `+${number(receipt.essence)}`, 'essence']);
+        }
+        cards.forEach(([label, value, variant]) => {
+            const card = previousWorkout && variant === 'xp' && receipt
+                ? button('', 'completion-stat xp', () => {
+                    if (xpDialog?.open) xpDialog.close();
+                    const popup = openDialog('XP breakdown');
+                    xpDialog = popup.dialog;
+                    const lines = element('div', 'achievement-xp-lines');
+                    appendXpLines(lines, receipt, number);
+                    popup.body.append(lines);
+                }, 'XP earned: view breakdown')
+                : element('div', `completion-stat ${variant}`);
+            if (card.tagName.toLowerCase() === 'button') card.setAttribute('aria-haspopup', 'dialog');
             card.append(element('strong', '', value), element('span', '', label));
             stats.append(card);
         });
         body.append(stats);
-        if (session.completionRewards) {
-            const receipt = session.completionRewards;
+        if (!previousWorkout && receipt) {
             const breakdown = element('details', 'achievement-xp-lines');
             breakdown.append(element('summary', '', 'XP breakdown'));
-            receipt.xpLines.forEach(line => {
-                const row = element('p', '');
-                row.append(element('span', '', line.label), element('strong', '', `+${number(line.amount)} XP`));
-                breakdown.append(row);
-            });
-            if (!receipt.xpLines.length) {
-                breakdown.append(element('p', 'muted', 'Daily rewards already earned. Your sets are saved.'));
-            }
+            appendXpLines(breakdown, receipt, number);
             body.append(breakdown);
             if (receipt.essence) body.append(element('p', 'achievement-reward', `+${number(receipt.essence)} Essence crystals`));
             appendAchievementRewards(body, receipt.achievements);
@@ -750,6 +751,7 @@ export function createTrainingView({
             body.append(element('p', 'completion-note', 'Some saved sets reference unavailable exercise information.'));
         }
 
+        if (previousWorkout) return;
         const details = element('details', 'completion-details');
         details.append(element('summary', '', 'View details'));
         const list = element('div', 'completion-sets');
@@ -764,11 +766,80 @@ export function createTrainingView({
             list.append(row);
         });
         details.append(list);
-        body.append(details, action('Continue', () => {
-            planAnotherSession();
-            close();
-        }, null, 'completion-continue'));
-        shownCompletions.add(session.id);
+        body.append(details);
+    }
+
+    function renderLastSession(snapshot) {
+        const panel = element('section', 'last-session');
+        panel.setAttribute('aria-label', 'Previous workout');
+        const status = getLastSessionStatus();
+        const date = snapshot?.session.date;
+        panel.append(element('h2', 'eyebrow', date ? `PREVIOUS WORKOUT · ${date}` : 'PREVIOUS WORKOUT'));
+        if (status === 'error') {
+            const message = element('p', 'training-error', `Could not load previous workout: ${getLastSessionError()}`);
+            message.setAttribute('role', 'alert');
+            panel.append(message, button('Retry', 'training-button', onRetryLastSession));
+        } else if (!snapshot) {
+            panel.append(element('p', 'muted', status === 'ready'
+                ? 'No completed workouts yet.' : 'Loading previous workout…'));
+        } else {
+            appendSessionSummary(panel, snapshot, true);
+        }
+        return panel;
+    }
+
+    function renderAchievementNotification(snapshot) {
+        const session = snapshot?.session;
+        const achievements = session?.completionRewards?.achievements;
+        if (!achievements?.length || dismissedAchievementSessions.has(session.id)) return;
+
+        const key = `ascend:achievement-notification-dismissed:${session.id}`;
+        try {
+            if (localStorage.getItem(key) === 'true') return;
+        } catch (failure) {
+            notify(`Could not read achievement notification dismissal: ${failure.message}`, true);
+        }
+        appendAchievementRewards(root, achievements, () => {
+            dismissedAchievementSessions.add(session.id);
+            try {
+                localStorage.setItem(key, 'true');
+            } catch (failure) {
+                notify(`Could not save achievement notification dismissal: ${failure.message}`, true);
+            }
+            trainingSummary.firstChild.focus();
+        });
+    }
+
+    function renderTrainingSummary(snapshot) {
+        const panel = element('details', 'training-summary');
+        panel.open = trainingSummary?.open ?? false;
+        trainingSummary = panel;
+        panel.append(element('summary', 'training-summary-toggle eyebrow', 'TRAINING SUMMARY'));
+        const content = element('div', 'training-summary-content');
+
+        const progression = element('section', 'training-progression');
+        const progressionContent = element('div', 'progression-panel');
+        progressionContent.setAttribute('aria-live', 'polite');
+        renderProgression(progressionContent);
+        progression.append(element('h2', 'eyebrow', 'PERSONAL PROGRESSION'), progressionContent);
+
+        const week = element('section', 'week-overview');
+        const weekContent = element('div');
+        week.append(element('h2', 'eyebrow', 'THIS WEEK · MUSCLE BALANCE'), weekContent);
+        content.append(progression, renderLastSession(snapshot), week);
+        panel.append(content);
+        root.append(panel);
+        function updateWeek() {
+            if (!root.contains(panel)) return;
+            if (panel.open) {
+                if (!weekContent.firstChild) renderWeekContent(weekContent);
+            } else {
+                charts.destroyWithin(weekContent);
+                weekContent.replaceChildren();
+            }
+        }
+        panel.addEventListener('toggle', updateWeek);
+        if (panel.open) updateWeek();
     }
 
     function render() {
@@ -801,7 +872,9 @@ export function createTrainingView({
                 showCompletion();
             }
             else {
-                renderWeekSummary();
+                const snapshot = getLastSession();
+                renderAchievementNotification(snapshot);
+                renderTrainingSummary(snapshot);
                 renderPlanner();
             }
         } catch (failure) {
@@ -854,6 +927,7 @@ export function createTrainingView({
             charts.dispose();
             closeHistory();
             if (completionDialog?.open) completionDialog.close();
+            if (xpDialog?.open) xpDialog.close();
         }
     };
 }

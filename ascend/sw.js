@@ -2,7 +2,7 @@ importScripts('../js/deploy-env.js');
 
 const DEPLOY_ID = DeployEnv.currentDeployId();
 const DEPLOY_KEY = DEPLOY_ID ? `preview-${DEPLOY_ID}` : 'main';
-const CACHE_VERSION = 'v69';
+const CACHE_VERSION = 'v70';
 const STATIC_CACHE = `ascend-${DEPLOY_KEY}-static-${CACHE_VERSION}`;
 const STATIC_SHELL = [
     './index.html',
@@ -12,6 +12,7 @@ const STATIC_SHELL = [
     './css/library.css',
     './css/analytics.css',
     './css/achievements.css',
+    './css/insights.css',
     './js/app.js',
     './js/volume.js',
     './js/progression.js',
@@ -33,6 +34,8 @@ const STATIC_SHELL = [
     './js/library.js',
     './js/analytics.js',
     './js/analytics-model.js',
+    './js/insights.js',
+    './js/insights-model.js',
     './assets/sigil.svg',
     './assets/exercises/barbell.png',
     './assets/exercises/dumbbell.png',

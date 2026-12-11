@@ -12,11 +12,12 @@ import { createJournalView } from './journal.js';
 import { createLibraryView } from './library.js';
 import { createAnalyticsView } from './analytics.js';
 import { createAchievementsView } from './achievements.js';
+import { createInsightsView } from './insights.js';
 import { button, element } from './ui.js';
 import { getWeekStart } from '../../js/utils.js';
 
 const state = {
-    activeScreen: localStorage.getItem('ascend:screen') || 'training',
+    activeScreen: (localStorage.getItem('ascend:screen') || 'training').replace(/^system$/, 'insights'),
     exercises: [],
     workouts: [],
     journalStatus: 'not-loaded',
@@ -33,6 +34,7 @@ const state = {
     libraryView: null,
     analyticsView: null,
     achievementsView: null,
+    insightsView: null,
     journalMode: 'records',
     journalLoadPromise: null,
     weekWorkouts: [],
@@ -65,7 +67,7 @@ function showView(view) {
 }
 
 function renderScreen(name) {
-    if (!['training', 'journal', 'library', 'achievements', 'system'].includes(name)) name = 'training';
+    if (!['training', 'journal', 'library', 'achievements', 'insights'].includes(name)) name = 'training';
     state.activeScreen = name;
     if (name !== 'journal') state.analyticsView?.dispose();
     localStorage.setItem('ascend:screen', name);
@@ -80,6 +82,7 @@ function renderScreen(name) {
     });
     if (name === 'training') state.trainingView?.render();
     else state.trainingView?.dispose();
+    if (name === 'insights') state.insightsView?.render();
 }
 
 function renderJournal() {
@@ -103,6 +106,7 @@ function renderJournal() {
             analytics.append(button('Retry', 'training-button', () => loadJournal(true)));
         }
     }
+    if (state.activeScreen === 'insights') state.insightsView?.render();
 }
 
 function renderLibrary() {
@@ -179,11 +183,6 @@ function renderProgressionPanel(panel) {
         stats.append(stat);
     });
     panel.append(stats);
-
-    panel.append(button('View achievements and rewards', 'training-button', () => {
-        renderScreen('achievements');
-        loadProgression();
-    }));
 
     if (summary.invalidWeightedSessions) {
         const warning = document.createElement('p');
@@ -383,13 +382,13 @@ async function sharedDataChanged() {
     updateSharedDataSnapshot();
     state.journalStatus = 'not-loaded';
     await loadTrainingWeek();
-    if (['training', 'journal'].includes(state.activeScreen)) await loadJournal();
+    if (['training', 'journal', 'insights'].includes(state.activeScreen)) await loadJournal();
     await loadProgression();
 }
 
 function initializeDataViews() {
     state.achievementsView = createAchievementsView({
-        root: document.getElementById('achievements-view'),
+        root: document.getElementById('achievements-content'),
         getSummary: () => state.progression,
         getStatus: () => state.progressionStatus,
         getError: () => state.progressionError,
@@ -423,6 +422,14 @@ function initializeDataViews() {
         getWorkouts: () => state.workouts,
         preferenceKey: `ascend:analytics:${SupabaseAuth.getUserId()}`,
         notify: showToast
+    });
+    state.insightsView = createInsightsView({
+        root: document.getElementById('insights-content'),
+        getExercises: () => state.exercises,
+        getWorkouts: () => state.workouts,
+        getStatus: () => state.journalStatus,
+        getError: () => state.journalError,
+        onRetry: () => loadJournal(true)
     });
 }
 
@@ -526,9 +533,9 @@ document.querySelectorAll('[data-screen]').forEach(button => {
     button.addEventListener('click', () => {
         renderScreen(button.dataset.screen);
         if (button.dataset.screen === 'training') state.trainingView?.editSession();
-        if (['training', 'journal'].includes(button.dataset.screen)) loadJournal();
+        if (['training', 'journal', 'insights'].includes(button.dataset.screen)) loadJournal();
         if (button.dataset.screen === 'library') renderLibrary();
-        if (['system', 'achievements'].includes(button.dataset.screen)) loadProgression();
+        if (button.dataset.screen === 'achievements') loadProgression();
         window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 });
@@ -553,7 +560,7 @@ document.addEventListener('visibilitychange', async () => {
         await Storage.refreshFromRemote();
         updateSharedDataSnapshot();
         await loadTrainingWeek();
-        if (['training', 'journal'].includes(state.activeScreen)) await loadJournal();
+        if (['training', 'journal', 'insights'].includes(state.activeScreen)) await loadJournal();
         await loadProgression();
         document.getElementById('connection-state').textContent = 'SYNCED';
     } catch (error) {
@@ -598,7 +605,7 @@ async function initialize() {
                         sessionVersion = version;
                         state.journalRequest++;
                         state.journalStatus = 'not-loaded';
-                        if (['training', 'journal'].includes(state.activeScreen)) loadJournal();
+                        if (['training', 'journal', 'insights'].includes(state.activeScreen)) loadJournal();
                         loadTrainingWeek().catch(error => showToast(`Could not load weekly training: ${error.message}`, true));
                         if (snapshot.session.status === 'completed') loadProgression();
                     }
@@ -612,7 +619,7 @@ async function initialize() {
                 isReadyToStart: () => state.progressionStatus === 'ready'
                     && state.progression?.pendingLegacyDays.length === 0,
                 onReviewHistory: () => {
-                    renderScreen('system');
+                    renderScreen('achievements');
                     loadProgression();
                 },
                 getHistoryWorkouts: () => state.workouts,
@@ -640,7 +647,7 @@ async function initialize() {
         await loadTrainingWeek();
         showView('app');
         renderScreen(state.activeScreen);
-        if (['training', 'journal'].includes(state.activeScreen)) loadJournal();
+        if (['training', 'journal', 'insights'].includes(state.activeScreen)) loadJournal();
         if (state.activeScreen === 'library') renderLibrary();
     } catch (error) {
         showView('auth');

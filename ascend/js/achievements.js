@@ -246,7 +246,7 @@ export function createAchievementsView({
         const recent = rows.filter(row => row.earnedDate).sort((a, b) => b.earnedDate.localeCompare(a.earnedDate)).slice(0, 3);
         root.append(element('h2', 'achievement-section-heading', 'Recently unlocked'));
         if (recent.length) recent.forEach(row => root.append(card(row, 'recent')));
-        else root.append(element('p', 'muted', 'Your first finalized training day unlocks your first badge. Review past training in System or complete a workout.'));
+        else root.append(element('p', 'muted', 'Your first finalized training day unlocks your first badge. Review past training at the top of this page or complete a workout.'));
         root.append(element('h2', 'achievement-section-heading', 'Achievement categories'));
         const categories = element('div', 'achievement-categories');
         AchievementCategories.forEach(item => {

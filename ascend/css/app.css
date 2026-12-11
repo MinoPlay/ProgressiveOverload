@@ -2,6 +2,7 @@
 @import url('./library.css');
 @import url('./analytics.css');
 @import url('./achievements.css');
+@import url('./insights.css');
 
 :root {
     color-scheme: dark;

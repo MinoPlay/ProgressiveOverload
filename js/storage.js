@@ -50,6 +50,15 @@ export const Storage = {
     },
 
     /**
+     * Preview historical goals without creating a session.
+     * @param {{exerciseIds: string[], date: string}} request
+     * @returns {Promise<object[]>}
+     */
+    async getAscendBaselinePreview(request) {
+        return SupabaseAPI.getAscendBaselinePreview(request);
+    },
+
+    /**
      * Start or resume an Ascend session.
      * @param {object} request
      * @returns {Promise<object>}

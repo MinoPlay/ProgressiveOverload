@@ -4,6 +4,7 @@
 import { getSupabaseClient } from './supabase-client.js';
 import { SupabaseAuth } from './supabase-auth.js';
 import {
+    ascendGoalFromRow,
     ascendSessionFromSnapshot,
     exerciseFromRow,
     exerciseToRow,
@@ -81,6 +82,21 @@ export const SupabaseAPI = {
         const { data, error } = await client.rpc('ascend_get_session', { p_session_id: sessionId });
         if (error) this._throw(error);
         return ascendSessionFromSnapshot(data);
+    },
+
+    /**
+     * Preview historical goals without creating a session.
+     * @param {{exerciseIds: string[], date: string}} request
+     * @returns {Promise<object[]>}
+     */
+    async getAscendBaselinePreview(request) {
+        const client = await getSupabaseClient();
+        const { data, error } = await client.rpc('ascend_preview_baselines', {
+            p_exercise_ids: request.exerciseIds,
+            p_workout_date: request.date
+        });
+        if (error) this._throw(error);
+        return data.map(ascendGoalFromRow);
     },
 
     /**

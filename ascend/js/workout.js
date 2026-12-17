@@ -25,6 +25,7 @@ export function createTrainingView({
     getHistoryStatus = () => 'ready',
     getHistoryError = () => '',
     onRetryHistory = () => {},
+    getBaselinePreview,
     getWeekWorkouts = () => [],
     getWeekXp = () => 0,
     getWeekStatus = () => 'ready',
@@ -50,9 +51,61 @@ export function createTrainingView({
     let exercisePicker = null;
     let announcement = '';
     let trainingSummary = null;
+    let baselinePreview = { key: '', status: 'not-loaded', goals: [], error: '' };
+    let baselineRequest = 0;
     const shownCompletions = new Set();
     const dismissedAchievementSessions = new Set();
     const charts = createChartRenderer({ root });
+
+    function invalidateBaselinePreview() {
+        baselineRequest++;
+        baselinePreview = { key: '', status: 'not-loaded', goals: [], error: '' };
+    }
+
+    function baselinePreviewRequest() {
+        return {
+            date: formatDate(new Date()),
+            exerciseIds: [...new Set(controller.plannerDraft.flatMap(group => group.exerciseIds))].sort()
+        };
+    }
+
+    async function loadBaselinePreview(request, key) {
+        const version = ++baselineRequest;
+        baselinePreview = { key, status: 'loading', goals: [], error: '' };
+        try {
+            const goals = await getBaselinePreview(request);
+            if (version !== baselineRequest || controller.snapshot ||
+                JSON.stringify(baselinePreviewRequest()) !== key) return;
+            if (!Array.isArray(goals) || request.exerciseIds.some(id => !goals.some(goal => goal.exerciseId === id))) {
+                throw new Error('The goal preview is incomplete. Retry before using it.');
+            }
+            baselinePreview = { key, status: 'ready', goals, error: '' };
+        } catch (failure) {
+            if (version !== baselineRequest || controller.snapshot ||
+                JSON.stringify(baselinePreviewRequest()) !== key) return;
+            baselinePreview = { key, status: 'error', goals: [], error: failure.message };
+        }
+        render();
+    }
+
+    function ensureBaselinePreview() {
+        if (!isVisible() || controller.snapshot || !controller.plannerDraft.length) {
+            if (baselinePreview.key) invalidateBaselinePreview();
+            return;
+        }
+        const request = baselinePreviewRequest();
+        const key = JSON.stringify(request);
+        if (baselinePreview.key === key) return;
+        if (typeof getBaselinePreview !== 'function') {
+            baselinePreview = { key, status: 'error', goals: [], error: 'Goal previews are unavailable. Reload the app.' };
+            return;
+        }
+        loadBaselinePreview(request, key);
+    }
+
+    function currentGoals() {
+        return controller.snapshot?.goals || baselinePreview.goals;
+    }
 
     function exerciseById(id) {
         const exercise = getExercises().find(item => item.id === id);
@@ -374,9 +427,11 @@ export function createTrainingView({
 
     function renderPanel(exerciseId, group, readOnly) {
         const exercise = exerciseById(exerciseId);
-        const { goals, workouts } = controller.snapshot || { goals: [], workouts: [] };
+        const goals = currentGoals();
+        const workouts = controller.snapshot?.workouts || [];
         const goal = goals.find(item => item.exerciseId === exerciseId);
         if (controller.snapshot && !goal) throw new Error(`No frozen goal exists for ${exercise.name}.`);
+        const previewPending = !controller.snapshot && baselinePreview.status !== 'ready';
         const goalVolume = goal?.goalVolume ?? null;
         const sets = workouts.filter(item => item.exerciseId === exerciseId);
         if (controller.drafts[exerciseId]?.rows) controller.getRows(exerciseId);
@@ -390,21 +445,31 @@ export function createTrainingView({
         name.append(button(exercise.name, 'training-name', () => openHistory(exercise), `${exercise.name} history`));
         title.append(...[createExerciseThumb(exercise)].filter(Boolean), name);
         const percentage = progress.percent === null ? '—' : `${Math.round(progress.percent)}%`;
+        const goalLabel = controller.snapshot ? percentage : 'Preview';
         const sigil = element('div', 'goal-compact');
         sigil.setAttribute('role', 'progressbar');
-        sigil.setAttribute('aria-label', `${exercise.name} volume goal`);
+        sigil.setAttribute('aria-label', `${exercise.name} ${controller.snapshot ? 'volume goal' : 'goal preview'}`);
         sigil.setAttribute('aria-valuemin', '0');
         sigil.setAttribute('aria-valuemax', '100');
-        if (progress.percent !== null) {
+        if (previewPending) {
+            sigil.setAttribute('aria-valuetext', baselinePreview.status === 'error' ? 'Goal unavailable' : 'Loading goal');
+        } else if (progress.percent !== null) {
             sigil.setAttribute('aria-valuenow', String(Math.min(progress.percent, 100)));
-            sigil.setAttribute('aria-valuetext', `${Math.round(progress.percent)}% of goal`);
+            sigil.setAttribute('aria-valuetext', `${controller.snapshot ? '' : 'Preview: '}${Math.round(progress.percent)}% of goal`);
         } else {
             sigil.setAttribute('aria-valuetext', 'Establishing baseline');
         }
         sigil.append(
-            element('strong', '', progress.status === 'baseline' ? 'Baseline' : percentage),
+            element('strong', '', previewPending
+                ? (baselinePreview.status === 'error' ? 'Unavailable' : 'Loading goal…')
+                : (progress.status === 'baseline' ? 'Baseline' : goalLabel)),
             element('small', '', `${total.toLocaleString()} / ${progress.status === 'baseline' ? '—' : goalVolume.toLocaleString()} ${unit}`)
         );
+        if (!controller.snapshot && !previewPending) {
+            sigil.setAttribute('title', goal.baselineDate
+                ? `Preview from ${goal.baselineDate}. Goal is set when the workout starts.`
+                : 'No previous completed training. Goal is set when the workout starts.');
+        }
         header.append(title, sigil);
         panel.append(header);
 
@@ -616,7 +681,8 @@ export function createTrainingView({
     }
 
     function renderTimeline() {
-        const { session, goals, workouts } = controller.snapshot || { goals: [], workouts: [] };
+        const { session, workouts } = controller.snapshot || { workouts: [] };
+        const goals = currentGoals();
         const layout = session?.layout || controller.plannerDraft;
         const waitingForHistory = !session && !isReadyToStart();
         const readOnly = session?.status === 'review' || waitingForHistory;
@@ -644,6 +710,15 @@ export function createTrainingView({
         }
         top.append(status);
         root.append(top);
+        if (!session && layout.length && baselinePreview.status === 'error') {
+            const message = element('div', 'training-error', `Could not load goals: ${baselinePreview.error}`);
+            message.setAttribute('role', 'alert');
+            message.append(button('Retry goals', 'training-button', () => {
+                invalidateBaselinePreview();
+                render();
+            }));
+            root.append(message);
+        }
         const timeline = element('ol', 'training-timeline');
         timeline.setAttribute('role', 'list');
         timeline.setAttribute('aria-label', 'Workout exercises');
@@ -889,6 +964,7 @@ export function createTrainingView({
     }
 
     function render() {
+        ensureBaselinePreview();
         charts.dispose();
         focusTarget = null;
         root.replaceChildren();
@@ -963,13 +1039,14 @@ export function createTrainingView({
     }
 
     return {
-        render, loadLayout, editSession,
+        render, loadLayout, editSession, invalidateBaselinePreview,
         dispose: () => {
             charts.dispose();
             closeHistory();
             if (exercisePicker?.dialog.open) exercisePicker.close();
             if (completionDialog?.open) completionDialog.close();
             if (xpDialog?.open) xpDialog.close();
+            invalidateBaselinePreview();
         }
     };
 }

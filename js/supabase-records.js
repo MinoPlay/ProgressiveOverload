@@ -114,6 +114,21 @@ export function workoutFromRow(row) {
 }
 
 /**
+ * Map a frozen or previewed Ascend goal.
+ * @param {object} goal
+ * @returns {object}
+ */
+export function ascendGoalFromRow(goal) {
+    return {
+        exerciseId: goal.exercise_id,
+        metric: goal.metric,
+        goalVolume: goal.goal_volume === null ? null : Number(goal.goal_volume),
+        baselineDate: goal.baseline_date,
+        baselineSessionKey: goal.baseline_session_key
+    };
+}
+
+/**
  * Map an Ascend session snapshot returned by the session RPCs.
  * @param {object} snapshot
  * @returns {object}
@@ -132,13 +147,7 @@ export function ascendSessionFromSnapshot(snapshot) {
             completionXpAwarded: row.completion_xp_awarded ?? null,
             completionRewards: row.completion_rewards ?? null
         },
-        goals: snapshot.goals.map(goal => ({
-            exerciseId: goal.exercise_id,
-            metric: goal.metric,
-            goalVolume: goal.goal_volume === null ? null : Number(goal.goal_volume),
-            baselineDate: goal.baseline_date,
-            baselineSessionKey: goal.baseline_session_key
-        })),
+        goals: snapshot.goals.map(ascendGoalFromRow),
         workouts: snapshot.workouts.map(workoutFromRow)
     };
 }

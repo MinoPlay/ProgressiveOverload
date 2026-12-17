@@ -261,6 +261,7 @@ async function finalizeLegacyDays(days, isToday = false) {
             fingerprint
         })));
         state.progressionStatus = 'ready';
+        state.trainingView?.invalidateBaselinePreview();
         renderProgression();
         state.trainingView?.render();
         showToast(`${Number(state.progression.activeXp).toLocaleString()} XP saved.`);
@@ -316,6 +317,7 @@ async function fetchJournal() {
         state.workouts = workouts;
         state.journalStatus = 'ready';
         state.journalError = '';
+        state.trainingView?.invalidateBaselinePreview();
     } catch (error) {
         if (request !== state.journalRequest || accountChanged) return;
         state.journalStatus = 'error';
@@ -380,6 +382,7 @@ async function loadLayout(groups, warnings = []) {
 }
 
 async function sharedDataChanged() {
+    state.trainingView?.invalidateBaselinePreview();
     updateSharedDataSnapshot();
     state.journalStatus = 'not-loaded';
     await loadTrainingWeek();
@@ -563,6 +566,7 @@ for (const eventName of ['exercisesUpdated', 'workoutsUpdated']) {
 document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState !== 'visible' || !SupabaseAuth.isAuthenticated()) return;
     try {
+        state.trainingView?.invalidateBaselinePreview();
         await Storage.refreshFromRemote();
         updateSharedDataSnapshot();
         await loadTrainingWeek();
@@ -589,6 +593,7 @@ async function initialize() {
         await SupabaseAuth.initialize();
         await SupabaseAuth.reloadOnUserChange(() => {
             accountChanged = true;
+            state.trainingView?.dispose();
             showView('loading');
         });
         if (!SupabaseAuth.isAuthenticated()) {
@@ -635,6 +640,7 @@ async function initialize() {
                 getHistoryStatus: () => state.journalStatus,
                 getHistoryError: () => state.journalError,
                 onRetryHistory: () => loadJournal(true),
+                getBaselinePreview: request => Storage.getAscendBaselinePreview(request),
                 getWeekWorkouts: () => state.weekWorkouts,
                 getWeekXp: () => state.weekXp,
                 getWeekStatus: () => state.weekStatus,

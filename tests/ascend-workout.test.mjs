@@ -102,13 +102,148 @@ async function fixture(t, {
     const root = new Node('main');
     view = createTrainingView({
         root, controller, getExercises: () => catalog,
-        notify: () => {}, ...trainingOptions
+        notify: () => {},
+        getBaselinePreview: async ({ exerciseIds }) => exerciseIds.map(exerciseId => ({
+            exerciseId, metric: 'baseline', goalVolume: null
+        })),
+        ...trainingOptions
     });
+    t.after(() => view.dispose());
     view.render();
     const controls = label => find(root, node => node.tagName === 'button' &&
         (node.ownText === label || node.attributes['aria-label'] === label));
     return { body, root, view, controller, journal, options, controls, focusCalls: document.focusCalls };
 }
+
+test('an unstarted Journal-loaded workout previews historical goals without creating a session', async t => {
+    const calls = [];
+    const catalog = [
+        { id: 'push', name: 'Push-ups', requiresWeight: false },
+        { id: 'unused', name: 'Nordic Hamstring Curl', requiresWeight: false }
+    ];
+    const { view, root, controller } = await fixture(t, { catalog, trainingOptions: {
+        getBaselinePreview: async request => {
+            calls.push(request);
+            return [
+                { exerciseId: 'push', metric: 'reps', goalVolume: 101, baselineDate: '2026-11-12' },
+                { exerciseId: 'unused', metric: 'baseline', goalVolume: null }
+            ];
+        }
+    } });
+    await view.loadLayout(catalog.map(exercise => ({
+        id: exercise.id, type: 'single', exerciseIds: [exercise.id]
+    })));
+    await new Promise(resolve => setImmediate(resolve));
+    const panels = find(root, node => node.className === 'training-panel');
+    assert.match(panels[0].textContent, /0 \/ 101 reps/);
+    assert.doesNotMatch(panels[0].textContent, /Baseline/);
+    assert.match(panels[1].textContent, /Baseline/);
+    assert.match(root.textContent, /0 \/ 1 GOALS/);
+    assert.equal(controller.snapshot, null);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].exerciseIds, ['push', 'unused']);
+    view.render();
+    assert.equal(calls.length, 1);
+    const [reps] = find(panels[0], node => node.tagName === 'input');
+    reps.value = '10';
+    reps.listeners.input();
+    assert.match(panels[0].textContent, /10%/);
+});
+
+test('baseline preview loading and failures are not presented as missing history and can retry', async t => {
+    let reject;
+    let calls = 0;
+    const pending = new Promise((_, fail) => { reject = fail; });
+    const { root, view, controls } = await fixture(t, { plannedLayout: layout, trainingOptions: {
+        getBaselinePreview: async () => {
+            calls++;
+            if (calls === 1) return pending;
+            return [{ exerciseId: 'press', goalVolume: 500 }];
+        }
+    } });
+    assert.match(root.textContent, /Loading goal/);
+    assert.doesNotMatch(root.textContent, /Baseline/);
+    reject(new Error('Connection lost'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(root.textContent, /Connection lost/);
+    assert.doesNotMatch(root.textContent, /Baseline/);
+    await controls('Retry goals')[0].click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(root.textContent, /0 \/ 500/);
+    assert.equal(calls, 2);
+    view.render();
+    assert.equal(calls, 2);
+});
+
+test('stale preview responses cannot replace a new layout or frozen session goals', async t => {
+    let resolvePreview;
+    const pending = new Promise(resolve => { resolvePreview = resolve; });
+    const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }];
+    const { view, root, controller } = await fixture(t, { plannedLayout: layout, catalog, trainingOptions: {
+        getBaselinePreview: ({ exerciseIds }) => exerciseIds.includes('press')
+            ? pending : Promise.resolve([{ exerciseId: 'pull', goalVolume: 30 }])
+    } });
+    await view.loadLayout([{ id: 'two', type: 'single', exerciseIds: ['pull'] }]);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(root.textContent, /0 \/ 30 reps/);
+    controller.snapshot = {
+        session: { id: 'active', status: 'active', layout: controller.plannerDraft },
+        goals: [{ exerciseId: 'pull', goalVolume: 45 }],
+        workouts: []
+    };
+    view.render();
+    resolvePreview([{ exerciseId: 'press', goalVolume: 999 }]);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(root.textContent, /0 \/ 45 reps/);
+    assert.doesNotMatch(root.textContent, /999|0 \/ 30/);
+});
+
+test('starting during a preview request uses the frozen goal and ignores its late response', async t => {
+    let resolvePreview;
+    const pending = new Promise(resolve => { resolvePreview = resolve; });
+    const { view, root, controller } = await fixture(t, { plannedLayout: layout, trainingOptions: {
+        getBaselinePreview: () => pending
+    } });
+    controller.snapshot = {
+        session: { id: 'active', status: 'active', layout },
+        goals: [{ exerciseId: 'press', goalVolume: 250 }],
+        workouts: []
+    };
+    view.render();
+    resolvePreview([{ exerciseId: 'press', goalVolume: 500 }]);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(root.textContent, /0 \/ 250/);
+    assert.doesNotMatch(root.textContent, /500|Preview/);
+});
+
+test('refreshing a baseline preserves drafted input and restored plans fetch fresh previews', async t => {
+    let calls = 0;
+    const getBaselinePreview = async () => [{ exerciseId: 'press', goalVolume: ++calls * 100 }];
+    const { view, root, controller, options } = await fixture(t, {
+        plannedLayout: layout, trainingOptions: { getBaselinePreview }
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    const [row] = controller.getRows('press');
+    await controller.saveRow('press', row.id, { reps: '6', weight: '40' });
+    view.invalidateBaselinePreview();
+    view.render();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(root.textContent, /0 \/ 200/);
+    const restored = createSessionController(options);
+    await restored.load();
+    const restoredRoot = new Node('main');
+    const restoredView = createTrainingView({
+        root: restoredRoot, controller: restored, getExercises: () => exercises,
+        getBaselinePreview, notify: () => {}
+    });
+    t.after(() => restoredView.dispose());
+    restoredView.render();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(restoredRoot.textContent, /0 \/ 300/);
+    const inputs = find(restoredRoot, node => node.tagName === 'input');
+    assert.deepEqual(inputs.slice(0, 2).map(input => input.value), ['6', '40']);
+    assert.equal(restored.snapshot, null);
+});
 
 test('set rows hide only after acknowledgement, retain other edits and restore through one-step Undo', async t => {
     let acknowledge;

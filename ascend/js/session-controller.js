@@ -54,11 +54,12 @@ export function createSessionController({
                 }
             }
             const draft = this.snapshot
-                ? (await journal.get(`${journalKey}:draft:${this.snapshot.session.id}`) || {})
-                : {};
+                ? (await journal.get(`${journalKey}:draft:${this.snapshot.session.id}`) ||
+                    (this.pending?.kind === 'start' && await journal.get(`${journalKey}:draft:planner`)) || {})
+                : (await journal.get(`${journalKey}:draft:planner`) || {});
             this.drafts = draft.version === 2 ? draft.exercises : draft;
             this.undoTarget = draft.version === 2 ? draft.undoTarget : null;
-            if (!this.pending && this.undoTarget &&
+            if (this.snapshot && !this.pending && this.undoTarget &&
                 (this.snapshot.session.status === 'completed' ||
                     this.snapshot.workouts.at(-1)?.id !== this.undoTarget.workoutId)) {
                 this.undoTarget = null;
@@ -74,10 +75,12 @@ export function createSessionController({
          * @returns {Array<object>}
          */
         getRows(exerciseId, previousSets = []) {
-            if (!this.snapshot) throw new Error('A session is required to prepare sets.');
-            if (!this.pending && this.undoTarget &&
+            if (!this.snapshot && !this.plannerDraft.some(group => group.exerciseIds.includes(exerciseId))) {
+                throw new Error('An exercise must be in the workout to prepare sets.');
+            }
+            if (this.snapshot && !this.pending && this.undoTarget &&
                 this.snapshot.workouts.at(-1)?.id !== this.undoTarget.workoutId) this.undoTarget = null;
-            const saved = this.snapshot.workouts.filter(set => set.exerciseId === exerciseId);
+            const saved = this.snapshot?.workouts.filter(set => set.exerciseId === exerciseId) || [];
             const draft = this.drafts[exerciseId] || {};
             if (!Array.isArray(draft.rows)) {
                 draft.rows = saved.map(set => createRow(set, set.id));
@@ -146,7 +149,7 @@ export function createSessionController({
 
         /** @returns {Promise<void>} */
         async persistDraft() {
-            const key = `${journalKey}:draft:${this.snapshot.session.id}`;
+            const key = `${journalKey}:draft:${this.snapshot?.session.id || 'planner'}`;
             const draft = structuredClone({ version: 2, exercises: this.drafts, undoTarget: this.undoTarget });
             const write = () => journal.put(key, draft);
             this.draftWrite = this.draftWrite.then(write, write);
@@ -240,8 +243,8 @@ export function createSessionController({
             await this.submit({ kind: 'layout', request });
         },
 
-        async review() {
-            await this.transition('review');
+        async review(finishAfterReview = false) {
+            await this.transition('review', finishAfterReview);
         },
 
         async returnToTraining() {
@@ -260,11 +263,12 @@ export function createSessionController({
             await this.transition('delete');
         },
 
-        async transition(kind) {
+        async transition(kind, finishAfterReview = false) {
             this.assertReady();
             if (!this.snapshot) throw new Error('A session is required.');
             await this.submit({
                 kind,
+                ...(finishAfterReview ? { finishAfterReview } : {}),
                 request: {
                     sessionId: this.snapshot.session.id,
                     revision: this.snapshot.session.revision
@@ -381,8 +385,11 @@ export function createSessionController({
             try {
                 if (kind === 'start') {
                     this.snapshot = await storage.startAscendSession(request);
-                    this.drafts = {};
+                    const exerciseIds = new Set(request.layout.flatMap(group => group.exerciseIds));
+                    this.drafts = Object.fromEntries(Object.entries(this.drafts).filter(([id]) => exerciseIds.has(id)));
                     this.undoTarget = null;
+                    if (Object.keys(this.drafts).length) await this.persistDraft();
+                    await journal.remove(`${journalKey}:draft:planner`);
                     await journal.remove(`${journalKey}:planner`);
                     this.plannerDraft = [];
                 } else if (kind === 'set') {

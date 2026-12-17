@@ -21,7 +21,10 @@ class Node {
     get textContent() { return this.ownText + this.children.map(node => node.textContent).join(' '); }
     get firstChild() { return this.children[0] ?? null; }
     setAttribute(name, value) { this.attributes[name] = value; }
-    addEventListener(name, callback) { this.listeners[name] = callback; }
+    addEventListener(name, callback) {
+        const previous = this.listeners[name];
+        this.listeners[name] = previous ? (...args) => { previous(...args); return callback(...args); } : callback;
+    }
     append(...nodes) { nodes.forEach(node => { node.parent = this; }); this.children.push(...nodes); }
     prepend(...nodes) { nodes.forEach(node => { node.parent = this; }); this.children.unshift(...nodes); }
     replaceChildren(...nodes) { this.children = []; this.ownText = ''; this.append(...nodes); }
@@ -48,7 +51,7 @@ function toggleTrainingSummary(root, open = true) {
 }
 
 async function fixture(t, {
-    plannedLayout = layout, catalog = exercises, trainingOptions = {}, storage = {}, rerenderOnChange = false
+    plannedLayout = [], catalog = exercises, trainingOptions = {}, storage = {}, rerenderOnChange = false
 } = {}) {
     const previousDocument = globalThis.document;
     const previousLocalStorage = globalThis.localStorage;
@@ -84,7 +87,11 @@ async function fixture(t, {
         storage: {
             async getActiveAscendSession() { return null; },
             async startAscendSession(request) {
-                return { session: { ...request, id: request.sessionId, status: 'active' }, goals: [], workouts: [] };
+                return {
+                    session: { ...request, id: request.sessionId, status: 'active', revision: 1 },
+                    goals: request.layout.flatMap(group => group.exerciseIds.map(exerciseId => ({ exerciseId, goalVolume: null }))),
+                    workouts: []
+                };
             },
             ...storage
         }
@@ -112,7 +119,6 @@ test('set rows hide only after acknowledgement, retain other edits and restore t
         goals: [{ exerciseId: 'press', goalVolume: 1200 }, { exerciseId: 'pull', goalVolume: null }], workouts: []
     };
     const { root, view, controller, controls, focusCalls } = await fixture(t, {
-        plannedLayout,
         catalog: [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }],
         rerenderOnChange: true,
         trainingOptions: { getHistoryWorkouts: () => [
@@ -139,7 +145,8 @@ test('set rows hide only after acknowledgement, retain other edits and restore t
     view.render();
     const rowNodes = () => find(root, node => node.className === 'training-set-row');
     assert.equal(rowNodes().length, 3);
-    assert.deepEqual(find(root, node => node.tagName === 'input').map(input => input.value), ['8', '50', '6', '55', '', '']);
+    const pressInputs = find(root, node => node.tagName === 'input' && node.attributes['aria-label'].startsWith('Press'));
+    assert.deepEqual(pressInputs.map(input => input.value), ['8', '50', '6', '55', '', '']);
     const rows = controller.getRows('press');
     await controller.saveRow('press', rows[1].id, { reps: '7' });
     view.render();
@@ -159,7 +166,6 @@ test('set rows hide only after acknowledgement, retain other edits and restore t
     assert.equal(controls('Increase reps for Press set 1').length, 0);
     assert.equal(controller.getRows('press')[1].reps, '7');
     assert.equal(controls('Undo last set').length, 1);
-    await controls('Next exercise')[0].click();
     assert.equal(controls('Complete Pull-ups set 1').length, 1);
     await controls('Undo last set')[0].click();
     assert.ok(focusCalls.length > focusCount);
@@ -169,10 +175,10 @@ test('set rows hide only after acknowledgement, retain other edits and restore t
     assert.equal(snapshot.workouts.length, 0);
     assert.equal(controller.getRows('press')[0].reps, '8');
     assert.equal(controls('Complete Press set 1').length, 1);
-    assert.equal(controls('Complete Pull-ups set 1').length, 0);
+    assert.equal(controls('Complete Pull-ups set 1').length, 1);
 });
 
-test('Complete waits for both superset exercises, Add set reopens entry and the final group opens review', async t => {
+test('a superset marker tracks both exercises, and Complete finishes directly even with an unlogged row', async t => {
     const pair = [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }];
     const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }];
     const snapshot = {
@@ -180,34 +186,41 @@ test('Complete waits for both superset exercises, Add set reopens entry and the 
         goals: [{ exerciseId: 'press', goalVolume: null }, { exerciseId: 'pull', goalVolume: null }],
         workouts: []
     };
-    const { view, controller, controls, focusCalls } = await fixture(t, {
-        plannedLayout: pair, catalog,
+    const transitions = [];
+    const { root, view, controller, controls, focusCalls } = await fixture(t, {
+        catalog,
         storage: {
-            async reviewAscendSession() { return { ...snapshot, session: { ...snapshot.session, status: 'review' } }; }
+            async reviewAscendSession(_, revision) {
+                transitions.push(['review', revision]);
+                return { ...snapshot, session: { ...snapshot.session, status: 'review', revision: 2 } };
+            },
+            async finishAscendSession(_, revision) {
+                transitions.push(['finish', revision]);
+                return { ...snapshot, session: { ...snapshot.session, status: 'completed', revision: 3 } };
+            }
         }
     });
     controller.snapshot = snapshot;
     view.render();
-    assert.equal(controls('Complete superset').length, 0);
+    const completedGroups = () => find(root, node => node.className?.includes('is-complete'));
+    assert.equal(completedGroups().length, 0);
     for (const id of ['press', 'pull']) {
         controller.getRows(id).forEach((row, index) => {
             row.workoutId = `${id}-${index}`;
             snapshot.workouts.push({ id: row.workoutId, exerciseId: id, reps: 8, weight: id === 'pull' ? null : 50 });
         });
         view.render();
-        if (id === 'press') assert.equal(controls('Complete superset').length, 0);
+        if (id === 'press') assert.equal(completedGroups().length, 0);
     }
-    assert.equal(controls('Complete superset').length, 1);
+    assert.equal(completedGroups().length, 1);
     const focusCount = focusCalls.length;
     await controls('Add Press set')[0].click();
     assert.ok(focusCalls.length > focusCount);
-    assert.equal(controls('Complete superset').length, 0);
-    const extra = controller.getRows('press').at(-1);
-    extra.workoutId = 'extra';
-    snapshot.workouts.push({ id: 'extra', exerciseId: 'press', reps: 8, weight: 50 });
-    view.render();
-    await controls('Complete superset')[0].click();
-    assert.equal(controller.snapshot.session.status, 'review');
+    assert.equal(completedGroups().length, 0);
+    await controls('Complete workout')[0].click();
+    assert.equal(controller.snapshot.session.status, 'completed');
+    assert.deepEqual(transitions, [['review', 1], ['finish', 2]]);
+    assert.equal(controller.snapshot.workouts.length, 6);
 });
 
 test('completing final weighted and bodyweight sets in a superset does not move focus', async t => {
@@ -219,7 +232,6 @@ test('completing final weighted and bodyweight sets in a superset does not move 
         workouts: []
     };
     const { view, controller, controls, focusCalls } = await fixture(t, {
-        plannedLayout: pair,
         catalog,
         rerenderOnChange: true,
         storage: {
@@ -247,7 +259,7 @@ test('completing final weighted and bodyweight sets in a superset does not move 
 test('set percentages precede reps and indicate whether saving the set would exceed the goal', async t => {
     const pair = [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }];
     const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }];
-    const { root, view, controller } = await fixture(t, { plannedLayout: pair, catalog });
+    const { root, view, controller } = await fixture(t, { catalog });
     controller.snapshot = {
         session: { id: 'active', status: 'active', date: '2026-12-01', revision: 1, layout: pair },
         goals: [{ exerciseId: 'press', goalVolume: 1200 }, { exerciseId: 'pull', goalVolume: 12 }],
@@ -444,87 +456,89 @@ test('Training Summary renders weekly states and charts only while expanded', as
     assert.equal(find(root, node => node.tagName === 'canvas').length, 0);
 });
 
-test('planner actions share one bottom group and saved-plan actions are absent throughout Train', async t => {
+test('Train ends with Add exercise and Complete; only adding is available before a workout starts', async t => {
     let ready = false;
-    const { root, view, controller, controls } = await fixture(t, {
+    const { root, view, controls } = await fixture(t, {
         trainingOptions: { isReadyToStart: () => ready }
     });
     const add = controls('Add exercise')[0];
-    const start = controls('Start session')[0];
-    const clear = controls('Clear')[0];
-    assert.equal(add.parent, start.parent);
-    assert.equal(clear.parent, start.parent);
-    assert.equal(root.children.at(-1), start.parent);
-    assert.deepEqual(start.parent.children, [add, start, clear]);
-    assert.equal(controls('Save as plan').length, 0);
-    assert.equal(start.disabled, true);
+    const complete = controls('Complete workout')[0];
+    assert.equal(root.children.at(-1), add.parent);
+    assert.deepEqual(add.parent.children, [add, complete]);
+    assert.equal(add.disabled, true);
+    assert.equal(complete.disabled, true);
     ready = true;
     view.render();
-    assert.equal(controls('Start session')[0].disabled, false);
-    controller.snapshot = {
-        session: { status: 'review', id: 'active', date: '2026-12-01', layout },
-        goals: [], workouts: []
-    };
-    view.render();
-    assert.equal(controls('Save as plan').length, 0);
-    view.editSession();
-    assert.equal(controls('Save as plan').length, 0);
-    assert.equal(controls('Apply changes').length, 1);
+    assert.equal(controls('Add exercise')[0].disabled, false);
+    assert.equal(controls('Complete workout')[0].disabled, true);
 });
 
-test('Start resolves the current local date at click time, not when the planner opened', async t => {
+test('exercises append to the timeline and can be linked only in the layout editor', async t => {
     t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 10, 30, 23, 59).getTime() });
-    const { controller, controls, root } = await fixture(t);
+    const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }];
+    const { controller, controls, root, body, focusCalls, view } = await fixture(t, {
+        catalog,
+        rerenderOnChange: true,
+        storage: {
+            async updateAscendSessionLayout(request) {
+                assert.equal(request.sessionId, controller.snapshot.session.id);
+                assert.equal(request.revision, controller.snapshot.session.revision);
+                return {
+                    ...controller.snapshot,
+                    session: { ...controller.snapshot.session, layout: request.layout, revision: request.revision + 1 },
+                    goals: catalog.map(({ id }) => ({ exerciseId: id, goalVolume: null }))
+                };
+            }
+        }
+    });
+    const pick = name => find(body, node => node.tagName === 'button' && node.ownText === name);
+    await controls('Add exercise')[0].click();
+    assert.equal(controller.snapshot, null);
     t.mock.timers.setTime(new Date(2026, 11, 1, 0, 1).getTime());
-    await controls('Start session')[0].click();
+    await pick('Press')[0].click();
     assert.equal(controller.snapshot.session.date, '2026-12-01');
-    assert.equal(find(root, node => node.type === 'date').length, 0);
+    assert.equal(controls('Complete workout')[0].disabled, false);
+    await controls('Add exercise')[0].click();
+    assert.equal(pick('Press').length, 0);
+    await pick('Pull-ups')[0].click();
+    assert.deepEqual(controller.snapshot.session.layout.map(group => group.exerciseIds), [['press'], ['pull']]);
+    assert.equal(focusCalls.at(-1).attributes['aria-label'], 'Pull-ups');
+    assert.equal(controls('Link with next exercise').length, 0);
+    view.editSession();
+    await controls('Link with next exercise')[0].click();
+    await controls('Apply changes')[0].click();
+    assert.deepEqual(controller.snapshot.session.layout.map(group => group.exerciseIds), [['press', 'pull']]);
+    const entries = find(root, node => node.className === 'timeline-entry');
+    assert.deepEqual(entries.map(entry => entry.attributes['aria-label']), ['Superset: Press and Pull-ups']);
+    assert.equal(controls('Complete Press set 1').length, 1);
+    assert.equal(controls('Complete Pull-ups set 1').length, 1);
+    assert.equal(controls('Unlink superset').length, 0);
 });
 
-test('Clear confirms, persists an empty draft across reload, and leaves cancelled drafts intact', async t => {
-    const { controls, controller, options, view } = await fixture(t);
-    window.confirm = () => false;
-    await controls('Clear')[0].click();
-    assert.deepEqual(controller.plannerDraft, layout);
-    window.confirm = () => true;
-    await controls('Clear')[0].click();
-    assert.deepEqual(controller.plannerDraft, []);
-    assert.equal(controls('Clear').length, 0);
-    const resumed = createSessionController(options);
-    await resumed.load();
-    assert.deepEqual(resumed.plannerDraft, []);
+test('a Journal-loaded timeline retains drafted sets on reload and starts when the first set is logged', async t => {
+    const requests = [];
+    let active;
+    const { view, controller, options } = await fixture(t, {
+        storage: {
+            async logAscendSet(request) { requests.push(request); },
+            async getAscendSession() {
+                return { ...active.snapshot, workouts: requests.map(request => ({ ...request, id: request.requestId })) };
+            }
+        }
+    });
     assert.equal(await view.loadLayout(layout), true);
-    await controls('Clear')[0].click();
-    assert.deepEqual(controller.plannerDraft, []);
-});
-
-test('failed clear retains the visible and persisted draft and reports the failure', async t => {
-    const { root, controls, controller, journal } = await fixture(t);
-    journal.put = async () => { throw new Error('Draft storage unavailable'); };
-    await controls('Clear')[0].click();
-    assert.deepEqual(controller.plannerDraft, layout);
-    assert.match(root.textContent, /Press/);
-    assert.match(root.textContent, /Draft storage unavailable/);
-});
-
-test('Clear cannot discard an active/review session or bypass pending-operation guards', async t => {
-    const { root, view, controller, controls } = await fixture(t);
-    controller.pending = { kind: 'start' };
-    view.render();
-    assert.equal(controls('Clear')[0].disabled, true);
-    await controls('Clear')[0].click();
-    assert.deepEqual(controller.plannerDraft, layout);
-    controller.pending = null;
-    for (const status of ['active', 'review']) {
-        controller.snapshot = {
-            session: { status, id: 'active', date: '2026-11-29', layout },
-            goals: [{ exerciseId: 'press', goalVolume: null }], workouts: []
-        };
-        view.render();
-        assert.equal(controls('Clear').length, 0);
-        assert.equal(controller.snapshot.session.date, '2026-11-29');
-        assert.equal(find(root, node => node.className === 'week-overview').length, 0);
-    }
+    const [row] = controller.getRows('press');
+    await controller.saveRow('press', row.id, { reps: '6', weight: '40' });
+    const root = new Node('main');
+    active = createSessionController(options);
+    await active.load();
+    createTrainingView({ root, controller: active, getExercises: () => exercises, notify: () => {} }).render();
+    await find(root, node => node.attributes['aria-label'] === 'Complete Press set 1')[0].click();
+    assert.deepEqual(active.snapshot.session.layout, layout);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].rowId, row.id);
+    assert.deepEqual([requests[0].reps, requests[0].weight], [6, 40]);
+    assert.deepEqual(active.plannerDraft, []);
 });
 
 test('idle Train shows an achievement notice above the progression, workout and muscle balance disclosure', async t => {
@@ -544,7 +558,7 @@ test('idle Train shows an achievement notice above the progression, workout and 
     } });
     const sections = root.children.map(node => node.className);
     assert.deepEqual(sections.slice(0, 2), ['achievement-reveal achievement-notification', 'training-summary']);
-    assert.ok(sections.indexOf('planner-list') > 1);
+    assert.ok(sections.indexOf('timeline-actions') > 1);
     const [achievements, overview] = root.children;
     assert.equal(overview.tagName, 'details');
     assert.equal(overview.open, false);
@@ -640,7 +654,7 @@ test('previous workout XP popup explains already-earned daily rewards and does n
     assert.match(root.textContent, /Unavailable.*XP earned/);
 });
 
-test('previous workout reports loading, empty and failed reads with retry without blocking planning', async t => {
+test('previous workout reports loading, empty and failed reads with retry without blocking training', async t => {
     let status = 'loading';
     let retries = 0;
     const { root, view, controls } = await fixture(t, { trainingOptions: {
@@ -658,10 +672,10 @@ test('previous workout reports loading, empty and failed reads with retry withou
     assert.match(summary().textContent, /Could not load previous workout: Network down/);
     await find(summary(), node => node.tagName === 'button' && node.ownText === 'Retry')[0].click();
     assert.equal(retries, 1);
-    assert.equal(controls('Start session')[0].disabled, false);
+    assert.equal(controls('Add exercise')[0].disabled, false);
 });
 
-test('supersets keep planner progression but active training shows compact headers without progression charts', async t => {
+test('supersets keep progression in the layout editor but show compact headers in the timeline', async t => {
     const plannedLayout = [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }];
     const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', muscle: 'back', requiresWeight: false }];
     const history = [
@@ -673,9 +687,15 @@ test('supersets keep planner progression but active training shows compact heade
         { exerciseId: 'press', date: '2026-12-02', reps: 10, weight: 99 }
     ];
     t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 1, 12).getTime() });
-    const { root, view, controller } = await fixture(t, {
-        plannedLayout, catalog, trainingOptions: { getHistoryWorkouts: () => history }
+    const { root, view, controller, controls } = await fixture(t, {
+        catalog, trainingOptions: { getHistoryWorkouts: () => history }
     });
+    controller.snapshot = {
+        session: { id: 'editor', status: 'active', date: '2026-12-01', layout: plannedLayout },
+        goals: [{ exerciseId: 'press', goalVolume: 500 }, { exerciseId: 'pull', goalVolume: 12 }],
+        workouts: []
+    };
+    view.editSession();
     const plannerRows = find(root, node => node.className === 'planner-exercise');
     assert.equal(plannerRows.length, 2);
     assert.match(plannerRows[0].textContent, /Press/);
@@ -691,12 +711,7 @@ test('supersets keep planner progression but active training shows compact heade
     assert.equal(find(spark, node => node.tagName === 'polyline').length, 1);
     assert.equal(find(spark, node => node.className === 'planner-spark-dot').length, 0);
     assert.match(plannerRows[0].textContent, /2026-12-01 · 990 kg·reps/);
-    controller.snapshot = {
-        session: { id: 'active', status: 'active', date: '2026-12-01', layout: plannedLayout },
-        goals: [{ exerciseId: 'press', goalVolume: 500 }, { exerciseId: 'pull', goalVolume: 12 }],
-        workouts: []
-    };
-    view.render();
+    await controls('Cancel')[0].click();
     const panels = find(root, node => node.className === 'training-panel');
     assert.equal(panels.length, 2);
     assert.equal(find(root, node => node.className === 'exercise-progression').length, 0);
@@ -713,13 +728,18 @@ test('supersets keep planner progression but active training shows compact heade
 test('exercise progression distinguishes loading, failed history with retry, and no prior training', async t => {
     let status = 'loading';
     let retries = 0;
-    const { root, view } = await fixture(t, {
+    const { root, view, controller } = await fixture(t, {
         trainingOptions: {
             getHistoryStatus: () => status,
             getHistoryError: () => 'History unavailable',
             onRetryHistory: () => { retries++; }
         }
     });
+    controller.snapshot = {
+        session: { id: 'active', status: 'active', date: '2026-12-01', layout },
+        goals: [{ exerciseId: 'press', goalVolume: null }], workouts: []
+    };
+    view.editSession();
     assert.match(root.textContent, /Loading progression/);
     assert.doesNotMatch(root.textContent, /No previous training/);
     status = 'error';
@@ -742,7 +762,12 @@ test('planner groups put layout controls in the header and replacement on each e
         { id: 'pull', name: 'Pull-ups', muscle: 'back', requiresWeight: false },
         { id: 'curl', name: 'Curl', muscle: 'biceps', requiresWeight: true }
     ];
-    const { root, controls, controller, view, options } = await fixture(t, { plannedLayout, catalog });
+    const { root, controls, controller, view } = await fixture(t, { catalog });
+    controller.snapshot = {
+        session: { id: 'active', status: 'active', date: '2026-12-01', layout: plannedLayout },
+        goals: [], workouts: []
+    };
+    view.editSession();
     const rows = find(root, node => node.className?.split(' ').includes('planner-row'));
     for (const [index, row] of rows.entries()) {
         const header = find(row, node => node.className === 'planner-row-header')[0];
@@ -765,21 +790,21 @@ test('planner groups put layout controls in the header and replacement on each e
     assert.equal(controls('Move group up')[0].disabled, true);
     assert.equal(controls('Move group down')[1].disabled, true);
     await controls('Move group down')[0].click();
-    assert.deepEqual(controller.plannerDraft.map(group => group.id), ['single', 'pair']);
+    const groupNames = () => find(root, node => node.className === 'planner-row-title')
+        .map(row => find(row, node => node.className === 'planner-exercise-title').map(title => title.children[0].ownText));
+    assert.deepEqual(groupNames(), [['Curl'], ['Press', 'Pull-ups']]);
     const connectors = () => find(root, node => node.className?.includes('planner-connector'))
         .map(node => [node.attributes['aria-label'], node.className.includes('is-unlinked')]);
     assert.deepEqual(connectors(), [['Unlink superset', false]]);
     await controls('Unlink superset')[0].click();
-    assert.deepEqual(controller.plannerDraft.map(group => group.exerciseIds), [['curl'], ['press'], ['pull']]);
+    assert.deepEqual(groupNames(), [['Curl'], ['Press'], ['Pull-ups']]);
     assert.deepEqual(connectors(), [['Link with next exercise', true], ['Link with next exercise', true]]);
     await controls('Link with next exercise')[1].click();
-    assert.deepEqual(controller.plannerDraft.map(group => group.exerciseIds), [['curl'], ['press', 'pull']]);
+    assert.deepEqual(groupNames(), [['Curl'], ['Press', 'Pull-ups']]);
     await controls('Unlink superset')[0].click();
     await controls('Remove group')[0].click();
-    assert.deepEqual(controller.plannerDraft.map(group => group.exerciseIds), [['press'], ['pull']]);
-    const resumed = createSessionController(options);
-    await resumed.load();
-    assert.deepEqual(resumed.plannerDraft, controller.plannerDraft);
+    assert.deepEqual(groupNames(), [['Press'], ['Pull-ups']]);
+    assert.deepEqual(controller.snapshot.session.layout, plannedLayout);
     controller.pending = { kind: 'start' };
     view.render();
     for (const label of ['Replace Press', 'Move group down', 'Remove group']) {
@@ -835,7 +860,7 @@ test('active logging opens a volume curve for the same latest 10 dates as the ex
     ];
     let status = 'loading';
     const { root, body, view, controller, controls } = await fixture(t, {
-        plannedLayout, catalog,
+        catalog,
         trainingOptions: { getHistoryWorkouts: () => history, getHistoryStatus: () => status }
     });
     status = 'ready';
@@ -882,7 +907,7 @@ test('active logging opens a volume curve for the same latest 10 dates as the ex
     assert.deepEqual(points().map(point => point.attributes['aria-label']), [pointLabel('2026-11-20', 34, 'reps')]);
 });
 
-test('completion opens one saved-session summary after acknowledgement and Continue clears the planner', async t => {
+test('completion opens one saved-session summary after acknowledgement and Continue resets the timeline', async t => {
     const catalog = [
         ...exercises,
         { id: 'pull', name: 'Pull-ups', muscle: 'back', requiresWeight: false },
@@ -893,7 +918,7 @@ test('completion opens one saved-session summary after acknowledgement and Conti
             id: 'completed-1', date: '2026-12-01', status: 'review', revision: 4,
             layout: [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }]
         },
-        goals: [],
+        goals: [{ exerciseId: 'press', goalVolume: null }, { exerciseId: 'pull', goalVolume: null }],
         workouts: [
             { exerciseId: 'press', reps: 5, weight: 82.5 },
             { exerciseId: 'pull', reps: 7, weight: null },
@@ -910,7 +935,7 @@ test('completion opens one saved-session summary after acknowledgement and Conti
     });
     controller.snapshot = review;
     view.render();
-    const finishing = controls('Finish session')[0].click();
+    const finishing = controls('Complete workout')[0].click();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(find(body, node => node.tagName === 'dialog').length, 0);
     assert.equal(controller.busy, true);
@@ -956,7 +981,8 @@ test('completion opens one saved-session summary after acknowledgement and Conti
 test('a lost finish response waits for retry after reload and does not reopen after dismissal', async t => {
     const review = {
         session: { id: 'session-retry', date: '2026-12-01', status: 'review', revision: 1, layout },
-        goals: [], workouts: [{ exerciseId: 'press', reps: 5, weight: 50 }]
+        goals: [{ exerciseId: 'press', goalVolume: null }],
+        workouts: [{ exerciseId: 'press', reps: 5, weight: 50 }]
     };
     const completed = {
         ...review,
@@ -975,7 +1001,7 @@ test('a lost finish response waits for retry after reload and does not reopen af
     });
     controller.snapshot = review;
     view.render();
-    await controls('Finish session')[0].click();
+    await controls('Complete workout')[0].click();
     assert.equal(find(body, node => node.tagName === 'dialog').length, 0);
     assert.equal(controller.pending.kind, 'finish');
 
@@ -995,6 +1021,42 @@ test('a lost finish response waits for retry after reload and does not reopen af
     resumedView.render();
     assert.equal(find(body, node => node.tagName === 'dialog').length, 0);
     assert.match(resumedRoot.textContent, /Work saved/);
+});
+
+test('retry resumes a Complete request interrupted during its review transition', async t => {
+    const active = {
+        session: { id: 'review-retry', date: '2026-12-01', status: 'active', revision: 1, layout },
+        goals: [{ exerciseId: 'press', goalVolume: null }], workouts: []
+    };
+    const review = { ...active, session: { ...active.session, status: 'review', revision: 2 } };
+    let attempts = 0;
+    const finishes = [];
+    const { controller, view, controls, options } = await fixture(t, {
+        storage: {
+            async getAscendSession() { return review; },
+            async reviewAscendSession() {
+                if (++attempts === 1) throw new Error('Review acknowledgement lost');
+                return review;
+            },
+            async finishAscendSession(_, revision) {
+                finishes.push(revision);
+                return { ...review, session: { ...review.session, status: 'completed', revision: 3 } };
+            }
+        }
+    });
+    controller.snapshot = active;
+    view.render();
+    await controls('Complete workout')[0].click();
+    assert.deepEqual(finishes, []);
+
+    const root = new Node('main');
+    const resumed = createSessionController(options);
+    await resumed.load();
+    createTrainingView({ root, controller: resumed, getExercises: () => exercises, notify: () => {} }).render();
+    assert.equal(resumed.snapshot.session.status, 'review');
+    await find(root, node => node.tagName === 'button' && node.ownText === 'Retry')[0].click();
+    assert.equal(resumed.snapshot.session.status, 'completed');
+    assert.deepEqual(finishes, [2]);
 });
 
 test('completion shows unavailable metrics when historical receipts or exercise metadata are missing', async t => {

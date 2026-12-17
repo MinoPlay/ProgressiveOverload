@@ -374,7 +374,7 @@ async function loadLayout(groups, warnings = []) {
     const loaded = await state.trainingView.loadLayout(groups, warnings);
     if (loaded) {
         renderScreen('training');
-        showToast(warnings.length ? 'Layout loaded. Review the pairing warnings before starting.' : 'Layout loaded. Review it before starting.');
+        showToast(warnings.length ? 'Workout loaded. Check the pairing warnings in Train.' : 'Workout loaded in Train.');
     }
     return loaded;
 }
@@ -536,8 +536,9 @@ document.getElementById('sign-out').addEventListener('click', async () => {
 
 document.querySelectorAll('[data-screen]').forEach(button => {
     button.addEventListener('click', () => {
+        const alreadyTraining = state.activeScreen === 'training';
         renderScreen(button.dataset.screen);
-        if (button.dataset.screen === 'training') state.trainingView?.editSession();
+        if (button.dataset.screen === 'training' && alreadyTraining) state.trainingView?.editSession();
         if (['training', 'journal', 'insights'].includes(button.dataset.screen)) loadJournal();
         if (button.dataset.screen === 'library') renderLibrary();
         if (button.dataset.screen === 'achievements') loadProgression();

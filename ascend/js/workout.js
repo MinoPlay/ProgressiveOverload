@@ -1,4 +1,4 @@
-// Session planner, row-based set logging and final session review.
+// Workout timeline, row-based set logging and session layout editing.
 
 import { calculateVolume, getGoalProgress, summarizeSession } from './volume.js';
 import { linkGroups, unlinkGroup, assertLayoutLoadAllowed } from './planner.js';
@@ -9,22 +9,6 @@ import { element, button, controlArt, iconButton, openDialog } from './ui.js';
 import { getVolumeSeries, summarizeWorkouts, summarizeLastSession, getTrendPercent } from './analytics-model.js';
 import { createChartRenderer } from './analytics.js';
 import { appendAchievementRewards } from './achievements.js';
-
-function glyph(direction) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 28 28');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.classList.add('system-glyph');
-    const paths = {
-        review: ['M7 23V5l7-3 7 3v18M10 23V8l4-2 4 2v15M3 23h22', 'm11 15 3 3 4-5']
-    };
-    paths[direction].forEach(data => {
-        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', data);
-        svg.append(path);
-    });
-    return svg;
-}
 
 /**
  * Create the training screen.
@@ -54,16 +38,16 @@ export function createTrainingView({
     isVisible = () => true
 }) {
     let groups = [];
-    let groupIndex = 0;
     let editingSession = false;
     let layoutEditSubmitted = false;
     let error = '';
-    let restored = false;
     let completionDialog = null;
     let xpDialog = null;
     let historyDialog = null;
     let focusRowId = null;
     let focusTarget = null;
+    let focusGroupId = null;
+    let exercisePicker = null;
     let announcement = '';
     let trainingSummary = null;
     const shownCompletions = new Set();
@@ -81,10 +65,6 @@ export function createTrainingView({
         error = '';
         try {
             await action();
-            if (!editingSession && !['active', 'review'].includes(controller.snapshot?.session.status) &&
-                !controller.pending && !controller.busy) {
-                await controller.savePlannerDraft(groups);
-            }
         } catch (failure) {
             groups = previousGroups;
             error = failure.message;
@@ -113,7 +93,11 @@ export function createTrainingView({
         panel.setAttribute('role', 'status');
         const retry = controller.pendingConflict
             ? button('Refresh session', 'training-button', () => run(() => controller.refreshPending()))
-            : button('Retry', 'training-button', () => run(() => controller.retryPending()));
+            : button('Retry', 'training-button', () => run(async () => {
+                const finishAfterReview = controller.pending.finishAfterReview;
+                await controller.retryPending();
+                if (finishAfterReview) await completeSession();
+            }));
         retry.disabled = controller.busy;
         panel.append(retry);
         root.append(panel);
@@ -226,13 +210,11 @@ export function createTrainingView({
         return element('p', 'planner-stats', `${last.sets} × ${reps} reps • ${load}`);
     }
 
-    function renderPlanner(isEditing = false) {
+    function renderLayoutEditor() {
         const exerciseCatalog = new Map(getExercises().map(exercise => [exercise.id, exercise]));
-        if (isEditing) {
-            const header = element('div', 'training-heading');
-            header.append(element('p', 'eyebrow', 'SESSION ADJUSTMENT'));
-            root.append(header);
-        }
+        const header = element('div', 'training-heading');
+        header.append(element('p', 'eyebrow', 'SESSION ADJUSTMENT'));
+        root.append(header);
         const plannerActions = element('div', 'planner-actions');
 
         plannerActions.append(artAction('add-exercise', 'Add exercise', () => {
@@ -242,7 +224,6 @@ export function createTrainingView({
                 onSelect: async exercise => {
                     if (controller.busy || controller.pending) throw new Error('Resolve the pending session operation first.');
                     groups.push({ id: crypto.randomUUID(), type: 'single', exerciseIds: [exercise.id] });
-                    if (!isEditing) await controller.savePlannerDraft(groups);
                     render();
                     return false;
                 }
@@ -282,7 +263,6 @@ export function createTrainingView({
                     onSelect: async replacement => {
                         const nextGroups = structuredClone(groups);
                         nextGroups[index].exerciseIds[exerciseIndex] = replacement.id;
-                        if (!isEditing) await controller.savePlannerDraft(nextGroups);
                         groups = nextGroups;
                         render();
                     }
@@ -322,56 +302,29 @@ export function createTrainingView({
         });
         if (!groups.length) list.append(element('p', 'empty-note', 'Add exercises to start.'));
         root.append(list);
-        if (!isEditing && !isReadyToStart()) {
-            const review = element('div', 'training-message', 'Review and finalize past workout history before starting a new session.');
-            review.setAttribute('role', 'status');
-            review.append(button('Review history', 'training-button', () => {
-                trainingSummary.open = true;
-                trainingSummary.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }));
-            root.append(review);
-        }
         plannerActions.classList.add('planner-bottom-actions');
-        if (isEditing) {
-            plannerActions.append(artAction('confirm', 'Apply changes', async () => {
-                layoutEditSubmitted = true;
-                await controller.editLayout(groups);
-                editingSession = false;
-                layoutEditSubmitted = false;
-            }, 'training-primary-art'));
-            plannerActions.append(artAction('cancel', 'Cancel', () => {
-                editingSession = false;
-                layoutEditSubmitted = false;
-                groups = [];
-            }));
-            plannerActions.append(artAction('remove', 'Delete session', async () => {
-                if (!window.confirm('Delete this session and all sets logged in it?')) return;
-                await controller.deleteSession();
-                editingSession = false;
-                layoutEditSubmitted = false;
-                groups = [];
-                groupIndex = 0;
-            }, 'training-icon library-danger'));
-            root.append(plannerActions);
-            return;
-        }
-
-        const start = artAction('start-session', 'Start session', async () => {
-            groups.flatMap(group => group.exerciseIds).forEach(exerciseById);
-            await controller.start(formatDate(new Date()), groups);
-            groups = [];
-            groupIndex = 0;
-        }, 'training-primary-art');
-        start.disabled ||= groups.length === 0 || !isReadyToStart();
-        plannerActions.append(start);
-        if (groups.length) plannerActions.append(artAction('clear', 'Clear', () => {
-            assertLayoutLoadAllowed(controller);
-            if (window.confirm('Clear the exercises in your unstarted plan?')) groups = [];
+        plannerActions.append(artAction('confirm', 'Apply changes', async () => {
+            layoutEditSubmitted = true;
+            await controller.editLayout(groups);
+            editingSession = false;
+            layoutEditSubmitted = false;
         }));
+        plannerActions.append(artAction('cancel', 'Cancel', () => {
+            editingSession = false;
+            layoutEditSubmitted = false;
+            groups = [];
+        }));
+        plannerActions.append(artAction('remove', 'Delete session', async () => {
+            if (!window.confirm('Delete this session and all sets logged in it?')) return;
+            await controller.deleteSession();
+            editingSession = false;
+            layoutEditSubmitted = false;
+            groups = [];
+        }, 'training-icon library-danger'));
         root.append(plannerActions);
     }
 
-    function createInput(exercise, row, setNumber, field, labelText, onInput) {
+    function createInput(exercise, row, setNumber, field, labelText, onInput, readOnly) {
         const label = element('label', 'set-field');
         const input = element('input', 'set-input');
         input.type = 'number';
@@ -380,7 +333,7 @@ export function createTrainingView({
         input.max = field === 'reps' ? '999' : '9999';
         input.step = field === 'reps' ? '1' : 'any';
         input.value = row[field] ?? '';
-        input.disabled = controller.busy || !!controller.pending;
+        input.disabled = readOnly || controller.busy || !!controller.pending;
         const setName = `${exercise.name} set ${setNumber}`;
         input.setAttribute('aria-label', `${setName} ${labelText.toLowerCase()}`);
         if (field === 'reps' && row.id === focusRowId) focusTarget = input;
@@ -410,7 +363,7 @@ export function createTrainingView({
                 return save();
             };
             const description = increase ? 'Increase' : 'Decrease';
-            const node = iconButton(`arrow-${direction}`, `${description} reps for ${setName}`, 'set-reps-step', change);
+            const node = button(increase ? '↑' : '↓', 'training-log set-reps-step', change, `${description} reps for ${setName}`);
             node.disabled = input.disabled;
             return node;
         };
@@ -419,15 +372,16 @@ export function createTrainingView({
         return { control, input };
     }
 
-    function renderPanel(exerciseId, group) {
+    function renderPanel(exerciseId, group, readOnly) {
         const exercise = exerciseById(exerciseId);
-        const { goals, workouts } = controller.snapshot;
+        const { goals, workouts } = controller.snapshot || { goals: [], workouts: [] };
         const goal = goals.find(item => item.exerciseId === exerciseId);
-        if (!goal) throw new Error(`No frozen goal exists for ${exercise.name}.`);
+        if (controller.snapshot && !goal) throw new Error(`No frozen goal exists for ${exercise.name}.`);
+        const goalVolume = goal?.goalVolume ?? null;
         const sets = workouts.filter(item => item.exerciseId === exerciseId);
         if (controller.drafts[exerciseId]?.rows) controller.getRows(exerciseId);
         const { total, metric } = calculateVolume(exercise, sets);
-        const progress = getGoalProgress(total, goal.goalVolume);
+        const progress = getGoalProgress(total, goalVolume);
         const unit = metric === 'reps' ? 'reps' : 'kg·reps';
         const panel = element('article', 'training-panel');
         const header = element('div', 'training-panel-header');
@@ -449,7 +403,7 @@ export function createTrainingView({
         }
         sigil.append(
             element('strong', '', progress.status === 'baseline' ? 'Baseline' : percentage),
-            element('small', '', `${total.toLocaleString()} / ${progress.status === 'baseline' ? '—' : goal.goalVolume.toLocaleString()} ${unit}`)
+            element('small', '', `${total.toLocaleString()} / ${progress.status === 'baseline' ? '—' : goalVolume.toLocaleString()} ${unit}`)
         );
         header.append(title, sigil);
         panel.append(header);
@@ -466,7 +420,7 @@ export function createTrainingView({
             const volumes = entries.map(({ reps, weight }) => {
                 const repsValue = Number(reps.input.value);
                 const weightValue = weight ? Number(weight.input.value) : null;
-                if (!goal.goalVolume || reps.input.value === '' ||
+                if (!goalVolume || reps.input.value === '' ||
                     !Number.isInteger(repsValue) || repsValue <= 0 ||
                     (weight && (weight.input.value === '' || !Number.isFinite(weightValue) || weightValue < 0))) {
                     return null;
@@ -475,12 +429,12 @@ export function createTrainingView({
             });
             // Match the database's six-decimal volume comparisons.
             const projectedVolume = Math.round(volumes.reduce((sum, volume) => sum + (volume ?? 0), total) * 1e6);
-            const goalVolume = Math.round(goal.goalVolume * 1e6);
-            const projection = projectedVolume > goalVolume ? 'above'
-                : projectedVolume < goalVolume ? 'below' : '';
+            const goalUnits = Math.round(goalVolume * 1e6);
+            const projection = projectedVolume > goalUnits ? 'above'
+                : projectedVolume < goalUnits ? 'below' : '';
             entries.forEach(({ contribution }, index) => {
                 const volume = volumes[index];
-                contribution.textContent = volume === null ? '—' : `${Math.round(volume / goal.goalVolume * 100)}%`;
+                contribution.textContent = volume === null ? '—' : `${Math.round(volume / goalVolume * 100)}%`;
                 contribution.setAttribute('data-projection', volume === null ? '' : projection);
             });
         };
@@ -490,10 +444,10 @@ export function createTrainingView({
             if (!exercise.requiresWeight) fields.classList.add('is-bodyweight');
             let weight = null;
             const contribution = element('small', 'set-volume-percent', '—');
-            const reps = createInput(exercise, row, rowIndex + 1, 'reps', 'Reps', updateContributions);
+            const reps = createInput(exercise, row, rowIndex + 1, 'reps', 'Reps', updateContributions, readOnly);
             fields.append(contribution, reps.control);
             if (exercise.requiresWeight) {
-                weight = createInput(exercise, row, rowIndex + 1, 'weight', 'kg', updateContributions);
+                weight = createInput(exercise, row, rowIndex + 1, 'weight', 'kg', updateContributions, readOnly);
                 fields.append(weight.control);
             }
             entries.push({ reps, weight, contribution });
@@ -501,10 +455,13 @@ export function createTrainingView({
                 if (reps.input.value === '' || (weight && weight.input.value === '')) {
                     throw new Error('Enter reps and weight before completing the set.');
                 }
-                await controller.logSet(group.id, exerciseId, Number(reps.input.value),
-                    weight ? Number(weight.input.value) : null, row.id);
+                const repsValue = Number(reps.input.value);
+                const weightValue = weight ? Number(weight.input.value) : null;
+                if (!controller.snapshot) await startSession(controller.plannerDraft);
+                await controller.logSet(group.id, exerciseId, repsValue, weightValue, row.id);
                 announcement = `${exercise.name} set ${rowIndex + 1} saved.`;
             }, `Complete ${exercise.name} set ${rowIndex + 1}`, 'training-log');
+            log.disabled ||= readOnly;
             fields.append(log);
             panel.append(fields);
         });
@@ -515,7 +472,7 @@ export function createTrainingView({
                 await controller.addRow(exerciseId, previousSetsFor(exerciseId));
                 focusRowId = controller.getRows(exerciseId).at(-1).id;
             }, `Add ${exercise.name} set`);
-            panel.append(add);
+            if (!readOnly) panel.append(add);
         }
         return panel;
     }
@@ -614,18 +571,66 @@ export function createTrainingView({
         return list;
     }
 
-    function renderActive() {
-        const { session, goals, workouts } = controller.snapshot;
-        groupIndex = Math.min(groupIndex, session.layout.length - 1);
-        const group = session.layout[groupIndex];
+    async function startSession(layout) {
+        if (!isReadyToStart()) throw new Error('Review your workout history before starting a new session.');
+        layout.flatMap(group => group.exerciseIds).forEach(exerciseById);
+        await controller.start(formatDate(new Date()), layout);
+    }
+
+    async function completeSession() {
+        if (controller.snapshot.session.status === 'active') await controller.review(true);
+        await controller.finish();
+    }
+
+    function openTimelinePicker(layout) {
+        exercisePicker = createExercisePicker({
+            exercises: getExercises(),
+            excludeIds: layout.flatMap(group => group.exerciseIds),
+            onSelect: async exercise => {
+                if (controller.busy || controller.pending) throw new Error('Resolve the pending session operation first.');
+                const current = controller.snapshot?.session.layout || controller.plannerDraft;
+                if (current.some(group => group.exerciseIds.includes(exercise.id))) {
+                    throw new Error(`${exercise.name} is already in this workout.`);
+                }
+                const group = { id: crypto.randomUUID(), type: 'single', exerciseIds: [exercise.id] };
+                const next = [...current, group];
+                error = '';
+                focusGroupId = group.id;
+                try {
+                    if (controller.snapshot) await controller.editLayout(next);
+                    else await startSession(next);
+                } catch (failure) {
+                    if (!controller.pending) {
+                        focusGroupId = null;
+                        throw failure;
+                    }
+                    error = failure.message;
+                    notify(failure.message, true);
+                }
+            }
+        });
+        exercisePicker.dialog.addEventListener('close', () => {
+            exercisePicker = null;
+            render();
+        }, { once: true });
+    }
+
+    function renderTimeline() {
+        const { session, goals, workouts } = controller.snapshot || { goals: [], workouts: [] };
+        const layout = session?.layout || controller.plannerDraft;
+        const waitingForHistory = !session && !isReadyToStart();
+        const readOnly = session?.status === 'review' || waitingForHistory;
         const top = element('div', 'training-session-heading');
         const status = element('div', 'session-status');
-        const eligible = goals.filter(goal => goal.goalVolume !== null && goal.goalVolume > 0);
+        const exerciseIds = new Set(layout.flatMap(group => group.exerciseIds));
+        const eligible = goals.filter(goal => exerciseIds.has(goal.exerciseId) && goal.goalVolume > 0);
         const matched = eligible.filter(goal => {
             const sets = workouts.filter(workout => workout.exerciseId === goal.exerciseId);
             return getGoalProgress(calculateVolume(exerciseById(goal.exerciseId), sets).total, goal.goalVolume).status === 'met';
         }).length;
-        status.append(element('p', 'eyebrow', `SESSION · ${groupIndex + 1} / ${session.layout.length}`));
+        const title = element('h1', 'eyebrow', 'Workout');
+        title.id = 'training-title';
+        status.append(title);
         if (eligible.length) {
             const overall = element('div', 'session-overall', `${matched} / ${eligible.length} GOALS`);
             overall.setAttribute('role', 'progressbar');
@@ -634,89 +639,83 @@ export function createTrainingView({
             overall.setAttribute('aria-valuemax', String(eligible.length));
             overall.setAttribute('aria-valuenow', String(matched));
             status.append(overall);
-        } else {
+        } else if (session) {
             status.append(element('span', 'session-overall', 'ESTABLISHING BASELINES'));
         }
         top.append(status);
         root.append(top);
-        const flow = element('div', 'session-flow');
-        flow.setAttribute('role', 'group');
-        flow.setAttribute('aria-label', 'Session order');
-        session.layout.forEach((item, index) => {
-            const names = item.exerciseIds.map(id => exerciseById(id).name);
-            const step = action('', () => { groupIndex = index; }, `Group ${index + 1}: ${names.join(' and ')}`, 'session-step');
-            if (index === groupIndex) step.setAttribute('aria-current', 'step');
-            step.append(element('strong', '', names.join(' + ')));
-            flow.append(step);
+        const timeline = element('ol', 'training-timeline');
+        timeline.setAttribute('role', 'list');
+        timeline.setAttribute('aria-label', 'Workout exercises');
+        const catalog = new Map(getExercises().map(exercise => [exercise.id, exercise]));
+        layout.forEach(group => {
+            const entry = element('li', 'timeline-entry');
+            entry.tabIndex = -1;
+            const isSuperset = group.type === 'superset';
+            const names = group.exerciseIds.map(id => catalog.get(id)?.name);
+            const label = names.map(name => name || 'Unavailable exercise').join(' and ');
+            entry.setAttribute('aria-label', isSuperset ? `Superset: ${label}` : label);
+            if (names.some(name => name === undefined)) {
+                entry.append(element('p', 'training-error', 'An exercise in this group is no longer available.'));
+                if (!session) {
+                    entry.append(action('Remove group', () =>
+                        controller.savePlannerDraft(layout.filter(item => item.id !== group.id))));
+                }
+                timeline.append(entry);
+                return;
+            }
+            const panels = element('div', isSuperset ? 'training-panels is-superset' : 'training-panels');
+            group.exerciseIds.forEach(exerciseId => panels.append(renderPanel(exerciseId, group, readOnly)));
+            if (group.exerciseIds.every(id => {
+                const rows = controller.drafts[id]?.rows;
+                return rows?.length && rows.every(row => row.workoutId);
+            })) entry.classList.add('is-complete');
+            entry.append(panels);
+            if (group.id === focusGroupId && !exercisePicker) focusTarget = entry;
+            timeline.append(entry);
         });
-        root.append(flow);
-        const panels = element('div', group.type === 'superset' ? 'training-panels is-superset' : 'training-panels');
-        group.exerciseIds.forEach(exerciseId => panels.append(renderPanel(exerciseId, group)));
-        root.append(panels);
-        if (controller.undoTarget) {
+        if (layout.length) root.append(timeline);
+        else root.append(element('p', 'empty-note', 'Add an exercise to start.'));
+        if (waitingForHistory) {
+            const review = element('div', 'training-message', 'Review and finalize past workout history before starting a new session.');
+            review.setAttribute('role', 'status');
+            review.append(button('Review history', 'training-button', () => {
+                trainingSummary.open = true;
+                trainingSummary.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }));
+            root.append(review);
+        }
+        if (controller.undoTarget && !readOnly) {
             const target = controller.undoTarget;
             const undo = element('div', 'session-undo');
             const setNumber = controller.drafts[target.exerciseId].rows.findIndex(row => row.id === target.rowId) + 1;
             undo.append(element('span', '', `${exerciseById(target.exerciseId).name} · set ${setNumber} saved`));
             undo.append(action('Undo', async () => {
                 await controller.undoSet();
-                const index = controller.snapshot.session.layout.findIndex(item => item.exerciseIds.includes(target.exerciseId));
-                if (index >= 0) groupIndex = index;
                 focusRowId = target.rowId;
                 announcement = 'Set restored.';
             }, 'Undo last set'));
             root.append(undo);
         }
-        const complete = group.exerciseIds.every(id => {
-            const rows = controller.drafts[id]?.rows;
-            return rows?.length && rows.every(row => row.workoutId);
-        });
-        if (complete) {
-            root.append(action('Complete', async () => {
-                if (groupIndex === session.layout.length - 1) await controller.review();
-                else groupIndex++;
-            }, group.type === 'superset' ? 'Complete superset' : 'Complete exercise', 'button button-primary'));
-        }
-        const navigation = element('div', 'session-navigation');
-        const previous = artAction('arrow-left', 'Previous exercise', () => { groupIndex--; }, 'session-arrow');
-        previous.disabled ||= groupIndex === 0;
-        navigation.append(previous);
-        navigation.append(element('span', 'session-position', `${groupIndex + 1} / ${session.layout.length}`));
-        const isLast = groupIndex === session.layout.length - 1;
-        const next = isLast
-            ? action('', () => controller.review(), 'Review session', 'session-next')
-            : artAction('arrow-right', 'Next exercise', () => { groupIndex++; }, 'session-arrow');
-        if (isLast) next.append(glyph('review'));
-        navigation.append(next);
-        root.append(navigation);
-    }
-
-    function renderReview() {
-        const { workouts } = controller.snapshot;
-        heading('FINAL GROUP COMPLETE', 'Review session');
-        const list = element('div', 'review-list');
-        if (!workouts.length) list.append(element('p', 'empty-note', 'No sets logged. An empty session earns no XP.'));
-        workouts.forEach((set, index) => {
-            const exercise = exerciseById(set.exerciseId);
-            list.append(element('p', 'review-row',
-                `${index + 1}. ${exercise.name} · ${set.reps} × ${set.weight === null ? 'BW' : `${set.weight} kg`}`
-            ));
-        });
-        root.append(list);
-        root.append(action('Finish session', () => controller.finish(), null, 'button button-primary session-finish'));
-        root.append(action('Return to training', () => controller.returnToTraining(), null, 'training-secondary'));
+        const actions = element('div', 'timeline-actions');
+        const add = button('+', 'training-log', () => openTimelinePicker(layout), 'Add exercise');
+        add.disabled = readOnly || controller.busy || !!controller.pending;
+        const complete = action('✓', completeSession, 'Complete workout', 'training-log');
+        complete.disabled ||= !session;
+        actions.append(add, complete);
+        root.append(actions);
     }
 
     function planAnotherSession() {
         controller.snapshot = null;
+        controller.drafts = {};
         groups = [];
-        groupIndex = 0;
     }
 
     function renderCompleted() {
         heading('SESSION COMPLETE', 'Work saved.');
         root.append(element('p', 'intro-copy', `${controller.snapshot.workouts.length} sets saved. Your goals did not need to be met to finish.`));
-        root.append(action('Plan another session', planAnotherSession, null, 'button button-primary'));
+        root.append(action('Continue', planAnotherSession, null, 'button button-primary'));
     }
 
     function showCompletion() {
@@ -892,10 +891,6 @@ export function createTrainingView({
     function render() {
         charts.dispose();
         focusTarget = null;
-        if (!restored && controller.loaded) {
-            groups = structuredClone(controller.plannerDraft);
-            restored = true;
-        }
         root.replaceChildren();
         if (editingSession && layoutEditSubmitted && controller.snapshot &&
             JSON.stringify(groups) === JSON.stringify(controller.snapshot.session.layout) &&
@@ -911,18 +906,17 @@ export function createTrainingView({
         showPending();
         try {
             const status = controller.snapshot?.session.status;
-            if (editingSession) renderPlanner(true);
-            else if (status === 'active') renderActive();
-            else if (status === 'review') renderReview();
+            if (editingSession) renderLayoutEditor();
             else if (status === 'completed') {
                 renderCompleted();
                 showCompletion();
-            }
-            else {
-                const snapshot = getLastSession();
-                renderAchievementNotification(snapshot);
-                renderTrainingSummary(snapshot);
-                renderPlanner();
+            } else {
+                if (!status) {
+                    const snapshot = getLastSession();
+                    renderAchievementNotification(snapshot);
+                    renderTrainingSummary(snapshot);
+                }
+                renderTimeline();
             }
         } catch (failure) {
             const message = element('p', 'training-error', failure.message);
@@ -938,6 +932,7 @@ export function createTrainingView({
         if (focusTarget && !controller.busy && !controller.pending) {
             focusTarget.focus();
             focusRowId = null;
+            focusGroupId = null;
         }
         if (historyDialog?.dialog.open) renderHistory();
     }
@@ -957,13 +952,12 @@ export function createTrainingView({
         const ids = layout.flatMap(group => group.exerciseIds);
         if (new Set(ids).size !== ids.length) throw new Error('Each exercise can appear only once in a plan.');
         ids.forEach(exerciseById);
-        if (groups.length && !window.confirm('Replace the exercises in your unstarted plan?')) return false;
+        if (controller.plannerDraft.length && !window.confirm('Replace the exercises in your unstarted workout?')) return false;
         await controller.savePlannerDraft(layout);
-        groups = structuredClone(layout);
+        if (controller.snapshot) controller.drafts = {};
         controller.snapshot = null;
         editingSession = false;
         error = warnings.join(' ');
-        restored = true;
         render();
         return true;
     }
@@ -973,6 +967,7 @@ export function createTrainingView({
         dispose: () => {
             charts.dispose();
             closeHistory();
+            if (exercisePicker?.dialog.open) exercisePicker.close();
             if (completionDialog?.open) completionDialog.close();
             if (xpDialog?.open) xpDialog.close();
         }

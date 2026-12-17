@@ -136,6 +136,7 @@ test('an unstarted Journal-loaded workout previews historical goals without crea
     await new Promise(resolve => setImmediate(resolve));
     const panels = find(root, node => node.className === 'training-panel');
     assert.match(panels[0].textContent, /0 \/ 101 reps/);
+    assert.equal(find(panels[0], node => node.tagName === 'strong')[0].textContent, '0%');
     assert.doesNotMatch(panels[0].textContent, /Baseline/);
     assert.match(panels[1].textContent, /Baseline/);
     assert.match(root.textContent, /0 \/ 1 GOALS/);

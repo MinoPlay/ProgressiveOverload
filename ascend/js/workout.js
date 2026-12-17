@@ -445,7 +445,6 @@ export function createTrainingView({
         name.append(button(exercise.name, 'training-name', () => openHistory(exercise), `${exercise.name} history`));
         title.append(...[createExerciseThumb(exercise)].filter(Boolean), name);
         const percentage = progress.percent === null ? '—' : `${Math.round(progress.percent)}%`;
-        const goalLabel = controller.snapshot ? percentage : 'Preview';
         const sigil = element('div', 'goal-compact');
         sigil.setAttribute('role', 'progressbar');
         sigil.setAttribute('aria-label', `${exercise.name} ${controller.snapshot ? 'volume goal' : 'goal preview'}`);
@@ -462,7 +461,7 @@ export function createTrainingView({
         sigil.append(
             element('strong', '', previewPending
                 ? (baselinePreview.status === 'error' ? 'Unavailable' : 'Loading goal…')
-                : (progress.status === 'baseline' ? 'Baseline' : goalLabel)),
+                : (progress.status === 'baseline' ? 'Baseline' : percentage)),
             element('small', '', `${total.toLocaleString()} / ${progress.status === 'baseline' ? '—' : goalVolume.toLocaleString()} ${unit}`)
         );
         if (!controller.snapshot && !previewPending) {

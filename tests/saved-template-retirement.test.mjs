@@ -67,10 +67,12 @@ test('Manage always opens the exercise editor even with an old Templates tab pre
 
 test('draft restoration preserves edited completed sets and superset links after template retirement', () => {
     const saved = {
+        sessionId: 'workout-draft',
+        startedAt: 1000,
         rows: [{
             type: 'superset',
             exercises: [
-                { exerciseId: 'press', sets: [{ reps: 7, weight: 0, completed: true }, { reps: 5, weight: 32, completed: false }] },
+                { exerciseId: 'press', sets: [{ reps: 7, weight: 0, completed: true, completedAt: 4000 }, { reps: 5, weight: 32, completed: false }] },
                 { exerciseId: 'pull', sets: [{ reps: 11, weight: null, completed: false }] }
             ]
         }]
@@ -106,10 +108,60 @@ test('draft restoration preserves edited completed sets and superset links after
     assert.equal(cards.get('card-press').dataset.linkedWith, 'card-pull');
     assert.equal(cards.get('card-pull').dataset.linkedWith, 'card-press');
     assert.deepEqual(JSON.parse(JSON.stringify(restored[0].state.sets)), [
-        { repsValue: '7', repsPlaceholder: '7', weightValue: '0', weightPlaceholder: '0', isBodyweight: false, ticked: true },
+        { repsValue: '7', repsPlaceholder: '7', weightValue: '0', weightPlaceholder: '0', isBodyweight: false, ticked: true, completedAt: 4000 },
         { repsValue: '5', repsPlaceholder: '5', weightValue: '32', weightPlaceholder: '32', isBodyweight: false, ticked: false }
     ]);
     assert.equal(restored[1].state.sets[0].weightPlaceholder, 'BW');
+    assert.equal(context.workoutStartedAt, 1000);
+    assert.equal(context.draftSessionId, 'workout-draft');
     assert.equal(persisted, 1);
+});
+
+test('workout duration follows the last eligible set, excluding delays, unticks, and invalid sets', () => {
+    let now = 1000;
+    const makeSetRow = (reps) => {
+        let ticked = false;
+        const row = {
+            done: false,
+            dataset: {},
+            classList: { toggle: (_, value) => { row.done = value; } },
+            querySelector: () => ({ value: reps })
+        };
+        row.tick = {
+            closest: () => row,
+            classList: { contains: () => ticked, toggle: (_, value) => { ticked = value; } }
+        };
+        return row;
+    };
+    const first = makeSetRow('10');
+    const last = makeSetRow('8');
+    const invalid = makeSetRow('0');
+    const card = {
+        dataset: { exerciseId: 'press' },
+        querySelectorAll: () => [first, last, invalid].filter(row => row.done)
+    };
+    const context = vm.createContext({
+        workoutStartedAt: 1000,
+        Date: { now: () => now },
+        tickedCount: 0,
+        executeState: { active: true },
+        updateSubmit() {},
+        checkCardDone() {},
+        saveDesign1State() {},
+        checkExecuteAutoAdvance() {},
+        lucide: { createIcons() {} }
+    });
+    vm.runInContext(['tickSet', 'getCompletedSets', 'getElapsedSeconds'].map(boardFunction).join('\n'), context);
+    now = 61_000;
+    context.tickSet(first.tick, 'press');
+    now = 121_000;
+    context.tickSet(last.tick, 'press');
+    now = 181_000;
+    context.tickSet(invalid.tick, 'press');
+    assert.equal(context.getElapsedSeconds(context.getCompletedSets([card])), 120);
+    context.tickSet(last.tick, 'press');
+    assert.equal(context.getElapsedSeconds(context.getCompletedSets([card])), 60);
+    context.workoutStartedAt = null;
+    assert.equal(context.getElapsedSeconds(context.getCompletedSets([card])), undefined);
 });
 

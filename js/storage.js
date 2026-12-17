@@ -572,6 +572,9 @@ export const Storage = {
                 record[field] = workout[field];
             }
         });
+        if (record.sessionId && Number.isSafeInteger(workout.elapsedSeconds) && workout.elapsedSeconds >= 0) {
+            record.elapsedSeconds = workout.elapsedSeconds;
+        }
 
         return record;
     },

@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { summarizeWorkoutDurations } from '../js/workout-duration.js';
 import {
     getInsightRange,
+    getDurationStats,
+    getDurationTrend,
     summarizeTotals,
     getConsistency,
     getMuscleBalance,
@@ -20,6 +23,90 @@ const range = getInsightRange(now);
 
 test('insight range is the current calendar month up to today', () => {
     assert.deepEqual(range, { start: '2026-12-01', end: '2026-12-11' });
+});
+
+test('duration combines measured time and midpoint estimates without counting legacy days as sessions', () => {
+    const date = range.start;
+    const timed = (sessionId, elapsedSeconds) => ({ sessionId, elapsedSeconds });
+    const stats = getDurationStats([
+        set('a', '2026-10-30', timed('october', 1800)),
+        set('a', '2026-12-12', timed('future', 4000)),
+        set('a', date, timed('morning', 600)),
+        set('b', date, timed('morning', 600)),
+        set('a', date, timed('evening', 1200)),
+        set('a', date, { sequence: 1 }),
+        set('b', date, { sequence: 2 }),
+        set('a', date, { ...timed('ascend', 9999), source: 'ascend' })
+    ], range.end);
+    assert.deepEqual(stats, {
+        total: 3840,
+        monthlyAverage: 1280,
+        sessionAverage: 907.5,
+        sessionCount: 4,
+        ungroupedDays: 1,
+        timedCount: 3,
+        timedTotal: 3600,
+        estimatedTotal: 240
+    });
+});
+
+test('untimed legacy history shows totals and an average per logged day when no sessions can be identified', () => {
+    const stats = getDurationStats([
+        set('a', '2026-12-01', { sequence: 1 }),
+        set('b', '2026-12-01', { sequence: 2 }),
+        set('a', '2026-12-03', { sequence: 1 })
+    ], range.end);
+    assert.equal(stats.total, 240);
+    assert.equal(stats.monthlyAverage, stats.total);
+    assert.equal(stats.sessionAverage, 120);
+    assert.equal(stats.sessionCount, 0);
+    assert.equal(stats.ungroupedDays, 2);
+    assert.equal(getDurationStats([set('a', '2026-12-12')], range.end), null);
+});
+
+test('workout time adds this month’s training and compares averages with last month’s close', () => {
+    const stats = getDurationTrend([
+        set('a', '2026-11-30', { sessionId: 'previous', elapsedSeconds: 3600 }),
+        set('a', '2026-12-01', { sessionId: 'current', elapsedSeconds: 1800 }),
+        set('b', '2026-12-01', { sequence: 2 }),
+        set('a', '2026-12-12', { sessionId: 'future', elapsedSeconds: 7200 })
+    ], range);
+    assert.deepEqual(stats.change, { total: 1830, sessionAverage: -900, monthlyAverage: -885 });
+});
+
+test('monthly time shows no average change without a comparable baseline', () => {
+    const current = set('a', '2026-12-01', { sessionId: 'current', elapsedSeconds: 120 });
+    assert.deepEqual(getDurationTrend([current], range).change,
+        { total: 120, sessionAverage: null, monthlyAverage: null });
+    assert.deepEqual(getDurationTrend([current, set('a', '2026-11-30')], range).change,
+        { total: 120, sessionAverage: null, monthlyAverage: 45 });
+});
+
+test('superset intervals cover second-exercise work without adding rest after the final round', () => {
+    const date = range.end;
+    const sets = ['a', 'a', 'a', 'b', 'b', 'b'].map((exerciseId, index) =>
+        set(exerciseId, date, { sequence: index + 1, supersetGroupId: 'pair' }));
+    assert.deepEqual(summarizeWorkoutDurations(sets).estimated,
+        { minimum: 320, maximum: 520, sessions: 0, days: 1 });
+});
+
+test('superset estimates follow saved round numbers and allow the second exercise to exceed the interval', () => {
+    const date = range.end;
+    const pair = { supersetGroupId: 'pair', sessionId: 'untimed' };
+    const stats = summarizeWorkoutDurations([
+        set('a', date, { ...pair, sequence: 1, supersetRound: 1 }),
+        set('a', date, { ...pair, sequence: 2, supersetRound: 2 }),
+        set('b', date, { ...pair, sequence: 3, supersetRound: 2, reps: 60 }),
+        set('c', date, { sequence: 4, sessionId: 'untimed' })
+    ]);
+    assert.deepEqual(stats.estimated, { minimum: 300, maximum: 540, sessions: 1, days: 0 });
+});
+
+test('ambiguous three-exercise superset links are estimated as straight sets', () => {
+    const sets = ['a', 'b', 'c'].map((exerciseId, index) =>
+        set(exerciseId, range.end, { sequence: index + 1, supersetGroupId: 'ambiguous' }));
+    assert.deepEqual(summarizeWorkoutDurations(sets).estimated,
+        { minimum: 300, maximum: 480, sessions: 0, days: 1 });
 });
 
 test('totals count all history with this-month change, weighted-only volume and newly trained exercises', () => {

@@ -1265,6 +1265,7 @@ body {
       <div id="executeDone" class="execute-done" style="display:none">
         <div class="execute-done-icon"><i data-lucide="check-circle-2"></i></div>
         <h2>All exercises done!</h2>
+        <p id="executeDuration" hidden></p>
         <p>Great session. Submit when you're ready.</p>
         <div class="execute-done-submit">
           <label class="execute-done-clear-check">
@@ -1855,7 +1856,7 @@ if (EMBED_MODE) {
     if (msg.type === 'po-exercises') {
       _mergeParentExercises(msg.exercises);
       // Re-apply saved state now that exercises are available from parent (a queued session load wins)
-      if (!applyPendingSessionLoad()) applySavedDesign1State();
+      if (!applyPendingSessionLoad() && !executeState.active) applySavedDesign1State();
       // Rebuild volume bars now that the exercise map is ready (workouts may have arrived first)
       if (_rawParentWorkouts.length) _mergeParentWorkouts();
       renderWorkoutRadars();
@@ -1877,12 +1878,24 @@ if (EMBED_MODE) {
       if (btn.querySelector('span')) btn.querySelector('span').textContent = 'Saved ✓';
       if (doneBtn) { doneBtn.textContent = 'Saved ✓'; setTimeout(() => { doneBtn.disabled = false; doneBtn.innerHTML = '<i data-lucide="send"></i> Submit Session'; lucide.createIcons(); }, 2000); }
       setTimeout(() => { if (btn.querySelector('span')) btn.querySelector('span').textContent = 'Submit Session'; }, 2000);
+      if (executeState.active) switchTab('plan');
+      draftSessionId = null;
+      workoutStartedAt = null;
       if (document.getElementById('clearExercisesCheck').checked) {
         renderSessionExercises([]);
         localStorage.removeItem(SESSION_KEY);
-      }
-      if (executeState.active) {
-        switchTab('plan');
+      } else {
+        tickedCount = 0;
+        getDraftCards().forEach(card => {
+          card.querySelectorAll('.set-row.completed').forEach(row => {
+            delete row.dataset.completedAt;
+            row.classList.remove('completed');
+            row.querySelector('.tick-btn').classList.remove('ticked');
+          });
+          checkCardDone(card.id);
+        });
+        updateSubmit();
+        saveDesign1State();
       }
     } else if (msg.type === 'po-save-error') {
       const btn = document.getElementById('submitBtn');
@@ -2140,6 +2153,7 @@ function swapExercise(cardId, exerciseId) {
   if (!card || !exerciseId || hasExerciseInWorkout(exerciseId, cardId)) return;
   const ticked = card.querySelectorAll('.tick-btn.ticked').length;
   card.querySelectorAll('.set-row').forEach((row) => {
+    delete row.dataset.completedAt;
     row.classList.remove('completed');
     row.querySelector('.tick-btn')?.classList.remove('ticked');
   });
@@ -2300,8 +2314,14 @@ function refreshExerciseSelectOptions() {
   /* No-op: cards now use picker buttons instead of <select> elements */
 }
 
-function serializeDesign1Cards() {
-  return Array.from(document.querySelectorAll('#planView .exercise-card')).map((card) => {
+function getDraftCards() {
+  return executeState.active
+    ? executeState.cardOrder.map(id => document.getElementById(id)).filter(Boolean)
+    : Array.from(document.querySelectorAll('#planView .exercise-card'));
+}
+
+function serializeDesign1Cards(cards) {
+  return cards.map((card) => {
     const bodyKey = card.id.replace('card-', '');
     const exerciseId = card.dataset.exerciseId || '';
     const name = (card.querySelector('.exercise-name')?.textContent || '').trim();
@@ -2317,7 +2337,8 @@ function serializeDesign1Cards() {
         weightValue: isBodyweight ? '' : (weightInput?.value || ''),
         weightPlaceholder: isBodyweight ? 'BW' : (weightInput?.placeholder || '—'),
         isBodyweight,
-        ticked: Boolean(row.querySelector('.tick-btn')?.classList.contains('ticked'))
+        ticked: Boolean(row.querySelector('.tick-btn')?.classList.contains('ticked')),
+        completedAt: Number(row.dataset.completedAt) || undefined
       };
     });
     return {
@@ -2384,6 +2405,11 @@ function applyCardState(cardId, cardState) {
     if (tickBtn) {
       tickBtn.classList.toggle('ticked', !!setState.ticked);
       row.classList.toggle('completed', !!setState.ticked);
+      if (setState.ticked && Number.isSafeInteger(setState.completedAt)) {
+        row.dataset.completedAt = setState.completedAt;
+      } else {
+        delete row.dataset.completedAt;
+      }
     }
   });
 
@@ -2392,17 +2418,24 @@ function applyCardState(cardId, cardState) {
   renderVolumeBars(card);
 }
 
-function getPlanExerciseIds() {
-  return Array.from(document.querySelectorAll('#planView .exercise-card')).map((card) => card.dataset.exerciseId).filter(Boolean);
-}
-
 function saveDesign1State() {
-  const cards = serializeDesign1Cards();
-  const cardElements = Array.from(document.querySelectorAll('#planView .exercise-card'));
+  const cardElements = getDraftCards();
+  const cards = serializeDesign1Cards(cardElements);
+  if (!cards.length) {
+    draftSessionId = null;
+    workoutStartedAt = null;
+  }
   
   // Group linked cards into supersets
   const processed = new Set();
   const rows = [];
+  const buildSets = (card, rowId) => card.sets.map((set, index) => ({
+    id: `${rowId}-set-${index + 1}`,
+    reps: set.repsValue || set.repsPlaceholder || '',
+    weight: set.isBodyweight ? '' : (set.weightValue || set.weightPlaceholder || ''),
+    completed: set.ticked,
+    completedAt: set.completedAt
+  }));
   
   cardElements.forEach((cardEl, index) => {
     if (processed.has(index)) return;
@@ -2416,29 +2449,20 @@ function saveDesign1State() {
       // Create superset row
       const card1 = cards[index];
       const card2 = cards[index + 1];
+      const rowId = `row-design1-superset-${rows.length + 1}`;
       rows.push({
-        id: `row-design1-superset-${rows.length + 1}`,
+        id: rowId,
         type: 'superset',
         exercises: [
           {
-            id: `row-design1-superset-${rows.length + 1}-ex-1`,
+            id: `${rowId}-ex-1`,
             exerciseId: card1.exerciseId,
-            sets: (card1.sets || []).map((setState, setIndex) => ({
-              id: `row-design1-superset-${rows.length + 1}-ex-1-set-${setIndex + 1}`,
-              reps: setState.repsValue || setState.repsPlaceholder || '',
-              weight: setState.isBodyweight ? '' : (setState.weightValue || setState.weightPlaceholder || ''),
-              completed: Boolean(setState.ticked)
-            }))
+            sets: buildSets(card1, `${rowId}-ex-1`)
           },
           {
-            id: `row-design1-superset-${rows.length + 1}-ex-2`,
+            id: `${rowId}-ex-2`,
             exerciseId: card2.exerciseId,
-            sets: (card2.sets || []).map((setState, setIndex) => ({
-              id: `row-design1-superset-${rows.length + 1}-ex-2-set-${setIndex + 1}`,
-              reps: setState.repsValue || setState.repsPlaceholder || '',
-              weight: setState.isBodyweight ? '' : (setState.weightValue || setState.weightPlaceholder || ''),
-              completed: Boolean(setState.ticked)
-            }))
+            sets: buildSets(card2, `${rowId}-ex-2`)
           }
         ]
       });
@@ -2447,16 +2471,12 @@ function saveDesign1State() {
     } else {
       // Create single row
       const card = cards[index];
+      const rowId = `row-design1-${rows.length + 1}`;
       rows.push({
-        id: `row-design1-${rows.length + 1}`,
+        id: rowId,
         type: 'single',
         exerciseId: card.exerciseId,
-        sets: (card.sets || []).map((setState, setIndex) => ({
-          id: `row-design1-${rows.length + 1}-set-${setIndex + 1}`,
-          reps: setState.repsValue || setState.repsPlaceholder || '',
-          weight: setState.isBodyweight ? '' : (setState.weightValue || setState.weightPlaceholder || ''),
-          completed: Boolean(setState.ticked)
-        }))
+        sets: buildSets(card, rowId)
       });
       processed.add(index);
     }
@@ -2464,8 +2484,10 @@ function saveDesign1State() {
   
   const state = {
     cards,
-    exercises: getPlanExerciseIds(),
-    rows
+    exercises: cards.map(card => card.exerciseId).filter(Boolean),
+    rows,
+    sessionId: draftSessionId,
+    startedAt: workoutStartedAt
   };
   localStorage.setItem(SESSION_KEY, JSON.stringify(state));
 }
@@ -2475,7 +2497,7 @@ function ensureDesign1SharedStateListener() {
   if (_design1SharedListenerAttached) return;
   _design1SharedListenerAttached = true;
   window.addEventListener('storage', (event) => {
-    if (event.key !== SESSION_KEY || !event.newValue) return;
+    if (event.key !== SESSION_KEY || !event.newValue || executeState.active) return;
     try {
       const parsed = JSON.parse(event.newValue);
       if (parsed && typeof parsed === 'object') {
@@ -2519,6 +2541,8 @@ function applySavedDesign1State() {
     return;
   }
 
+  draftSessionId = saved.sessionId || null;
+  workoutStartedAt = Number.isSafeInteger(saved.startedAt) ? saved.startedAt : null;
   const toCardStateFromRow = (row) => {
     const exerciseId = row.exerciseId || getExerciseIdByName(row.name || '');
     const meta = getExerciseMetaById(exerciseId);
@@ -2533,7 +2557,8 @@ function applySavedDesign1State() {
         weightValue: isBodyweight ? '' : (setEntry?.weight !== undefined && setEntry?.weight !== null ? String(setEntry.weight) : ''),
         weightPlaceholder: isBodyweight ? 'BW' : (setEntry?.weight !== undefined && setEntry?.weight !== null ? String(setEntry.weight) : '—'),
         isBodyweight,
-        ticked: Boolean(setEntry?.completed)
+        ticked: Boolean(setEntry?.completed),
+        completedAt: setEntry?.completedAt
       })) : []
     };
   };
@@ -2632,6 +2657,8 @@ function applyPendingSessionLoad() {
   _pendingSessionRows = null;
   if (!rows.length) return false;
   if (executeState.active) switchTab('plan');
+  draftSessionId = null;
+  workoutStartedAt = null;
   renderSessionExercises(rows);
   saveDesign1State();
   return true;
@@ -2675,6 +2702,13 @@ function switchTab(tab) {
 
 /* ── Execute Mode ── */
 const executeState = { active: false, groups: [], current: 0, cardOrder: [] };
+let draftSessionId = null;
+let workoutStartedAt = null;
+
+function getDraftSessionId() {
+  draftSessionId ||= 'workout-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+  return draftSessionId;
+}
 
 function buildExecuteGroups() {
   const cards = Array.from(document.querySelectorAll('#planView .exercise-card'));
@@ -2711,6 +2745,7 @@ function enterExecuteMode() {
   document.getElementById('executeNextBtn').style.display = '';
   const cards = Array.from(document.querySelectorAll('#planView .exercise-card'));
   if (!cards.length) {
+    document.getElementById('executeDuration').hidden = true;
     document.getElementById('executeActive').style.display = 'none';
     document.getElementById('executeDone').style.display = 'flex';
     return;
@@ -2718,6 +2753,11 @@ function enterExecuteMode() {
   executeState.cardOrder = cards.map(c => c.id);
   executeState.groups = buildExecuteGroups();
   executeState.active = true;
+  if (!draftSessionId) {
+    getDraftSessionId();
+    workoutStartedAt = tickedCount === 0 ? Date.now() : null;
+    saveDesign1State();
+  }
   // Find first incomplete group
   let start = executeState.groups.findIndex(g => !isGroupComplete(g));
   if (start === -1) start = 0;
@@ -2870,6 +2910,14 @@ function showExecuteDone() {
   document.getElementById('executeProgressText').textContent = 'Exercise ' + total + ' / ' + total;
   document.getElementById('executeProgressPct').textContent = '100%';
   document.getElementById('executeProgressFill').style.width = '100%';
+  const duration = getElapsedSeconds(getCompletedSets(getDraftCards()));
+  const durationLabel = document.getElementById('executeDuration');
+  durationLabel.hidden = duration === undefined;
+  if (duration !== undefined) {
+    const minutes = Math.floor(duration / 60);
+    const seconds = duration % 60;
+    durationLabel.textContent = `Elapsed: ${minutes ? `${minutes} min ` : ''}${seconds} sec`;
+  }
   document.getElementById('executeActive').style.display = 'none';
   document.getElementById('executeDone').style.display = 'flex';
   // Update nav: disable Next (nothing ahead), enable Back to return to last exercise
@@ -2950,6 +2998,8 @@ function tickSet(btn, cardId) {
   const wasTicked = btn.classList.contains('ticked');
   btn.classList.toggle('ticked', !wasTicked);
   row.classList.toggle('completed', !wasTicked);
+  if (wasTicked) delete row.dataset.completedAt;
+  else if (workoutStartedAt !== null) row.dataset.completedAt = Date.now();
   tickedCount += wasTicked ? -1 : 1;
   updateSubmit();
   checkCardDone(cardId);
@@ -3391,13 +3441,35 @@ refreshLinkButtons();
 updateLinkVisuals();
 enhanceRepsControls();
 
-document.getElementById('planView').addEventListener('input', (event) => {
-  if (event.target && event.target.classList && event.target.classList.contains('set-input')) {
-    saveDesign1State();
-  }
+['planView', 'executeView'].forEach(id => {
+  document.getElementById(id).addEventListener('input', event => {
+    if (event.target.classList?.contains('set-input')) saveDesign1State();
+  });
 });
 
 /* ── Submit ── */
+function getCompletedSets(cards) {
+  return cards.flatMap(card => {
+    if (!card.dataset.exerciseId) return [];
+    return Array.from(card.querySelectorAll('.set-row.completed')).flatMap(row => {
+      const repsInput = row.querySelector('.reps-input') || row.querySelector('input.set-input');
+      const reps = parseInt(repsInput ? (repsInput.value || repsInput.placeholder) : '', 10);
+      return reps > 0 ? [{ card, row, reps }] : [];
+    });
+  });
+}
+
+function getElapsedSeconds(sets) {
+  if (workoutStartedAt === null || !sets.length) return undefined;
+  let latest = workoutStartedAt;
+  for (const { row } of sets) {
+    const completedAt = Number(row.dataset.completedAt);
+    if (!Number.isSafeInteger(completedAt) || completedAt < workoutStartedAt) return undefined;
+    latest = Math.max(latest, completedAt);
+  }
+  return Math.round((latest - workoutStartedAt) / 1000);
+}
+
 document.getElementById('submitBtn').addEventListener('click', () => {
   if (!EMBED_MODE) {
     alert('Session submitted! ✅\n\nIn the real app this saves to your storage.');
@@ -3407,17 +3479,20 @@ document.getElementById('submitBtn').addEventListener('click', () => {
   const dateDisplay = document.getElementById('dateDisplay');
   const date = dateDisplay.dataset.iso || new Date().toISOString().split('T')[0];
 
-  const workouts = [];
-  const cards = document.querySelectorAll('#planView .exercise-card');
+  const cards = getDraftCards();
+  const completedSets = getCompletedSets(cards);
+  if (!completedSets.length) return;
+  const sessionId = getDraftSessionId();
+  const elapsedSeconds = getElapsedSeconds(completedSets);
+  saveDesign1State();
 
   // Tag mutually-linked consecutive cards with a shared superset group id.
   // Ids are unique per submit so multiple sessions on the same date don't merge supersets.
   const supersetGroupIds = {};
-  const cardList = Array.from(cards);
   const submitStamp = Date.now();
   let supersetCount = 0;
-  cardList.forEach((card, index) => {
-    const next = cardList[index + 1];
+  cards.forEach((card, index) => {
+    const next = cards[index + 1];
     if (!next) return;
     if (card.dataset.linkedWith !== next.id || next.dataset.linkedWith !== card.id) return;
     const groupId = supersetGroupIds[card.id] || `ss-${submitStamp}-${++supersetCount}`;
@@ -3425,32 +3500,17 @@ document.getElementById('submitBtn').addEventListener('click', () => {
     supersetGroupIds[next.id] = groupId;
   });
 
-  for (const card of cards) {
-    const exerciseId = card.dataset.exerciseId;
-    if (!exerciseId) continue;
-    const isBodyweight = card.dataset.bodyweight === '1';
-    const bodyKey = card.id.replace('card-', '');
-    const body = document.getElementById('body-' + bodyKey);
-    const setRows = body ? body.querySelectorAll('.set-row') : [];
-    for (const row of setRows) {
-      const tickBtn = row.querySelector('.tick-btn');
-      if (!tickBtn || !tickBtn.classList.contains('ticked')) continue;
-      const repsInput = row.querySelector('.reps-input') || row.querySelector('input.set-input');
-      const reps = parseInt(repsInput ? (repsInput.value || repsInput.placeholder) : '', 10);
-      if (!reps || reps <= 0) continue;
-      let weight = null;
-      if (!isBodyweight) {
-        const weightInput = row.querySelector('.weight-input');
-        const rawWeight = weightInput ? (weightInput.value || weightInput.placeholder) : '';
-        if (rawWeight && String(rawWeight).toUpperCase() !== 'BW') {
-          weight = parseFloat(rawWeight);
-        }
+  const workouts = completedSets.map(({ card, row, reps }) => {
+    let weight = null;
+    if (card.dataset.bodyweight !== '1') {
+      const weightInput = row.querySelector('.weight-input');
+      const rawWeight = weightInput ? (weightInput.value || weightInput.placeholder) : '';
+      if (rawWeight && String(rawWeight).toUpperCase() !== 'BW') {
+        weight = parseFloat(rawWeight);
       }
-      workouts.push({ exerciseId, date, reps, weight, supersetGroupId: supersetGroupIds[card.id] || null });
     }
-  }
-
-  if (workouts.length === 0) return;
+    return { exerciseId: card.dataset.exerciseId, date, reps, weight, sessionId, elapsedSeconds, supersetGroupId: supersetGroupIds[card.id] || null };
+  });
 
   const btn = document.getElementById('submitBtn');
   btn.disabled = true;

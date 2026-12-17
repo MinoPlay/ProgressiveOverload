@@ -5,6 +5,18 @@
 .insight-panel { display: grid; gap: 8px; padding: 12px; }
 .insight-panel > .eyebrow { margin-bottom: 0; }
 .insight-delta { color: var(--success); font: 9px Consolas, monospace; }
+.insight-stat-label { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.insight-info {
+    flex: 0 0 32px;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: 16px system-ui, sans-serif;
+    cursor: pointer;
+}
+.insight-info:hover { color: var(--ink); }
 .insight-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
 .insight-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; }
 .insight-name { min-width: 0; overflow-wrap: anywhere; }

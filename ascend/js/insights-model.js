@@ -2,6 +2,7 @@
 
 import { getPeriodRange } from './analytics-model.js';
 import { getWeightedSetVolume } from './volume.js';
+import { summarizeWorkoutDurations } from '../../js/workout-duration.js';
 
 function parseDate(value) {
     const [year, month, day] = value.split('-').map(Number);
@@ -47,6 +48,72 @@ function totals(byId, workouts) {
 export function getInsightRange(now = new Date()) {
     const { start, end } = getPeriodRange('monthly', 0, now);
     return { start, end };
+}
+
+/**
+ * Summarize training using recorded seconds and the midpoint of each estimate.
+ * @param {object[]} workouts
+ * @param {string} end - Inclusive local calendar date.
+ * @returns {object}
+ */
+export function getDurationStats(workouts, end) {
+    const sessions = [];
+    const ungrouped = [];
+    let firstDate = end;
+    for (const set of workouts) {
+        if (set.date > end) continue;
+        if (set.date < firstDate) firstDate = set.date;
+        (set.sessionId ? sessions : ungrouped).push(set);
+    }
+
+    const { timedSessions, timedTotal, estimated: estimatedSessions } = summarizeWorkoutDurations(sessions);
+    const { estimated: estimatedDays } = summarizeWorkoutDurations(ungrouped);
+    const sessionCount = timedSessions.length + (estimatedSessions?.sessions ?? 0);
+    if (!sessionCount && !estimatedDays) return null;
+
+    const midpoint = estimate => estimate ? (estimate.minimum + estimate.maximum) / 2 : 0;
+    const estimatedSessionTime = midpoint(estimatedSessions);
+    const estimatedDayTime = midpoint(estimatedDays);
+    const estimatedTotal = estimatedSessionTime + estimatedDayTime;
+    const total = timedTotal + estimatedTotal;
+    const monthIndex = date => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+    const months = monthIndex(end) - monthIndex(firstDate) + 1;
+    const ungroupedDays = estimatedDays?.days ?? 0;
+
+    return {
+        total,
+        monthlyAverage: total / months,
+        sessionAverage: sessionCount ? (timedTotal + estimatedSessionTime) / sessionCount : estimatedDayTime / ungroupedDays,
+        sessionCount,
+        ungroupedDays,
+        timedCount: timedSessions.length,
+        timedTotal,
+        estimatedTotal
+    };
+}
+
+/**
+ * Compare the all-time duration with the figures at the end of last month.
+ * @param {object[]} workouts
+ * @param {{end: string}} range - Current calendar month through today.
+ * @returns {object|null}
+ */
+export function getDurationTrend(workouts, range) {
+    const duration = getDurationStats(workouts, range.end);
+    if (!duration) return null;
+
+    const { end: previousEnd } = getPeriodRange('monthly', -1, parseDate(range.end));
+    const previous = getDurationStats(workouts, previousEnd);
+    const comparableSessionAverage = previous && Boolean(previous.sessionCount) === Boolean(duration.sessionCount);
+
+    return {
+        ...duration,
+        change: {
+            total: duration.total - (previous?.total ?? 0),
+            sessionAverage: comparableSessionAverage ? duration.sessionAverage - previous.sessionAverage : null,
+            monthlyAverage: previous ? duration.monthlyAverage - previous.monthlyAverage : null
+        }
+    };
 }
 
 /**

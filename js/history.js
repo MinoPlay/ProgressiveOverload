@@ -4,6 +4,7 @@
 import { Storage } from './storage.js';
 import { showToast, showLoading } from './app.js';
 import { formatDate, parseDate, getWeekStart, getWeekNumber } from './utils.js';
+import { durationEstimateNote, formatEstimatedDuration, formatWorkoutDuration, summarizeWorkoutDurations } from './workout-duration.js';
 
 export const History = {
     draggedWorkout: null,
@@ -272,6 +273,19 @@ export const History = {
         const body = document.getElementById('historyDayModalBody');
         if (!body) return;
         body.innerHTML = '';
+        const { timedSessions, estimated } = summarizeWorkoutDurations(workouts);
+        if (timedSessions.length) {
+            const timing = document.createElement('p');
+            timing.textContent = `Timed ${timedSessions.length === 1 ? 'session' : 'sessions'}: ${timedSessions.map(formatWorkoutDuration).join(' + ')}`;
+            body.appendChild(timing);
+        }
+        if (estimated) {
+            const estimate = document.createElement('p');
+            estimate.textContent = `${estimated.days ? 'Estimated from untimed sets' : 'Estimated session time'}: ${formatEstimatedDuration(estimated)}`;
+            const assumptions = document.createElement('small');
+            assumptions.textContent = durationEstimateNote;
+            body.append(estimate, assumptions);
+        }
 
         const exerciseGroups = new Map();
         for (const workout of workouts) {

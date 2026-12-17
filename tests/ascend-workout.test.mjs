@@ -148,12 +148,15 @@ test('set rows hide only after acknowledgement, retain other edits and restore t
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(rowNodes().length, 3);
     assert.equal(controls('Complete Press set 1')[0].disabled, true);
+    assert.equal(controls('Increase reps for Press set 1')[0].disabled, true);
+    assert.equal(controls('Decrease reps for Press set 1')[0].disabled, true);
     assert.equal(focusCalls.length, focusCount);
     acknowledge();
     await saving;
     view.render();
     assert.equal(focusCalls.length, focusCount);
     assert.equal(rowNodes().length, 2);
+    assert.equal(controls('Increase reps for Press set 1').length, 0);
     assert.equal(controller.getRows('press')[1].reps, '7');
     assert.equal(controls('Undo last set').length, 1);
     await controls('Next exercise')[0].click();
@@ -258,11 +261,11 @@ test('set percentages precede reps and indicate whether saving the set would exc
     const pressReps = find(root, node => node.attributes['aria-label'] === 'Press set 2 reps')[0];
     const pressWeight = find(root, node => node.attributes['aria-label'] === 'Press set 2 kg')[0];
     const pullReps = find(root, node => node.attributes['aria-label'] === 'Pull-ups set 2 reps')[0];
-    const contributionFor = input => find(input.parent.parent, node => node.className === 'set-volume-percent')[0];
-    const pressContribution = contributionFor(pressReps);
-    const pullContribution = contributionFor(pullReps);
-    assert.equal(pressReps.parent.parent.children[0], pressContribution);
-    assert.equal(pullReps.parent.parent.children[0], pullContribution);
+    const rowFor = input => find(root, node => node.className?.startsWith('training-set-row') && node.contains(input))[0];
+    const [pressContribution, pullContribution] = [rowFor(pressReps), rowFor(pullReps)].map(row => {
+        assert.equal(row.children[0].className, 'set-volume-percent');
+        return row.children[0];
+    });
     assert.deepEqual([pressContribution.textContent, pullContribution.textContent], ['—', '—']);
     pressReps.value = '8';
     pressReps.listeners.input();
@@ -282,6 +285,45 @@ test('set percentages precede reps and indicate whether saving the set would exc
     pullReps.listeners.input();
     assert.equal(pullContribution.textContent, '67%');
     assert.equal(pullContribution.attributes['data-projection'], 'above');
+});
+
+test('rep arrows update only their row within the allowed range and persist the edited reps', async t => {
+    const { root, view, controller, options, controls } = await fixture(t);
+    const snapshot = {
+        session: { id: 'active', status: 'active', date: '2026-12-01', revision: 1, layout },
+        goals: [{ exerciseId: 'press', goalVolume: 100 }], workouts: []
+    };
+    controller.snapshot = snapshot;
+    const [first] = controller.getRows('press');
+    await controller.saveRow('press', first.id, { weight: '25' });
+    view.render();
+    const [reps] = find(root, node => node.attributes['aria-label'] === 'Press set 1 reps');
+    const [up] = controls('Increase reps for Press set 1');
+    const [down] = controls('Decrease reps for Press set 1');
+    await down.click();
+    assert.equal(reps.value, '');
+    await up.click();
+    assert.equal(reps.value, '1');
+    await down.click();
+    assert.equal(reps.value, '1');
+    await up.click();
+    assert.equal(reps.value, '2');
+    assert.equal(find(root, node => node.className === 'set-volume-percent')[0].textContent, '50%');
+
+    reps.value = '999';
+    await reps.listeners.input();
+    await up.click();
+    assert.equal(reps.value, '999');
+    await down.click();
+    assert.equal(reps.value, '998');
+
+    const reopened = createSessionController({
+        ...options,
+        storage: { ...options.storage, getActiveAscendSession: async () => snapshot }
+    });
+    await reopened.load();
+    const [restoredFirst, restoredSecond] = reopened.getRows('press');
+    assert.deepEqual([restoredFirst.reps, restoredFirst.weight, restoredSecond.reps], ['998', '25', '']);
 });
 
 test('all entered sets share the combined projected color and update without moving focus', async t => {

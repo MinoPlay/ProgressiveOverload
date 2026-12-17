@@ -5,7 +5,7 @@ import { linkGroups, unlinkGroup, assertLayoutLoadAllowed } from './planner.js';
 import { formatDate } from '../../js/utils.js';
 import { createExercisePicker } from './exercise-picker.js';
 import { createExerciseThumb } from './exercise-thumb.js';
-import { element, button, controlArt, openDialog } from './ui.js';
+import { element, button, controlArt, iconButton, openDialog } from './ui.js';
 import { getVolumeSeries, summarizeWorkouts, summarizeLastSession, getTrendPercent } from './analytics-model.js';
 import { createChartRenderer } from './analytics.js';
 import { appendAchievementRewards } from './achievements.js';
@@ -364,16 +364,42 @@ export function createTrainingView({
         input.step = field === 'reps' ? '1' : 'any';
         input.value = row[field] ?? '';
         input.disabled = controller.busy || !!controller.pending;
-        input.setAttribute('aria-label', `${exercise.name} set ${setNumber} ${labelText.toLowerCase()}`);
+        const setName = `${exercise.name} set ${setNumber}`;
+        input.setAttribute('aria-label', `${setName} ${labelText.toLowerCase()}`);
         if (field === 'reps' && row.id === focusRowId) focusTarget = input;
-        input.addEventListener('input', () => {
+        const save = () => {
             onInput?.();
-            controller.saveRow(exercise.id, row.id, { [field]: input.value }).catch(failure => notify(
+            return controller.saveRow(exercise.id, row.id, { [field]: input.value }).catch(failure => notify(
                 `Could not save your input: ${failure.message}`, true
             ));
-        });
+        };
+        input.addEventListener('input', save);
         label.append(input);
-        return { label, input };
+        if (field !== 'reps') return { control: label, input };
+
+        const control = element('div', 'set-reps-control');
+        const arrows = element('div', 'set-reps-arrows');
+        const stepButton = direction => {
+            const increase = direction === 'up';
+            const change = () => {
+                const previous = input.value;
+                if (!increase && previous === '') return;
+                const min = Number(input.min);
+                const current = previous === '' ? min - 1 : Number(previous);
+                const stepped = increase ? Math.floor(current) + 1 : Math.ceil(current) - 1;
+                const next = Math.min(Number(input.max), Math.max(min, stepped));
+                if (next === current) return;
+                input.value = String(next);
+                return save();
+            };
+            const description = increase ? 'Increase' : 'Decrease';
+            const node = iconButton(`arrow-${direction}`, `${description} reps for ${setName}`, 'set-reps-step', change);
+            node.disabled = input.disabled;
+            return node;
+        };
+        arrows.append(stepButton('up'), stepButton('down'));
+        control.append(label, arrows);
+        return { control, input };
     }
 
     function renderPanel(exerciseId, group) {
@@ -448,10 +474,10 @@ export function createTrainingView({
             let weight = null;
             const contribution = element('small', 'set-volume-percent', '—');
             const reps = createInput(exercise, row, rowIndex + 1, 'reps', 'Reps', updateContributions);
-            fields.append(contribution, reps.label);
+            fields.append(contribution, reps.control);
             if (exercise.requiresWeight) {
                 weight = createInput(exercise, row, rowIndex + 1, 'weight', 'kg', updateContributions);
-                fields.append(weight.label);
+                fields.append(weight.control);
             }
             entries.push({ reps, weight, contribution });
             const log = action('✓', async () => {

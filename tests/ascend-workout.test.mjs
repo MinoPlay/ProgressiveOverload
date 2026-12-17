@@ -150,6 +150,34 @@ test('an unstarted Journal-loaded workout previews historical goals without crea
     assert.match(panels[0].textContent, /10%/);
 });
 
+test('workout header summarizes exercises by their assigned muscle and updates with the layout', async t => {
+    const catalog = [
+        ...exercises,
+        { id: 'pull', name: 'Pull-ups', muscle: 'back', requiresWeight: false },
+        { id: 'fly', name: 'Fly', muscle: 'chest', requiresWeight: true }
+    ];
+    const plannedLayout = [
+        { id: 'chest-one', type: 'single', exerciseIds: ['press'] },
+        { id: 'back-one', type: 'single', exerciseIds: ['pull'] },
+        { id: 'chest-two', type: 'single', exerciseIds: ['fly'] }
+    ];
+    const { root, view } = await fixture(t, {
+        catalog,
+        plannedLayout,
+        trainingOptions: {
+            getBaselinePreview: async ({ exerciseIds }) => exerciseIds.map(exerciseId => ({
+                exerciseId, metric: 'baseline', goalVolume: null
+            }))
+        }
+    });
+
+    const muscleSummary = () => find(root, node => node.className === 'session-muscles')[0].textContent;
+    assert.equal(muscleSummary(), 'BACK ×1 · CHEST ×2');
+
+    await view.loadLayout([{ id: 'updated', type: 'single', exerciseIds: ['fly'] }]);
+    assert.equal(muscleSummary(), 'CHEST ×1');
+});
+
 test('baseline preview loading and failures are not presented as missing history and can retry', async t => {
     let reject;
     let calls = 0;

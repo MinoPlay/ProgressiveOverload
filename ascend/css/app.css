@@ -391,6 +391,8 @@ h2 {
 
 .training-session-heading .eyebrow { margin-bottom: 5px; }
 .session-status { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.session-summary { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 2px 6px; min-width: 0; }
+.session-muscles { color: var(--muted); font: 9px Consolas, monospace; text-align: right; overflow-wrap: anywhere; }
 .session-overall { color: var(--lilac); font: 9px Consolas, monospace; text-align: right; }
 .app-view:has(#training-view:not([hidden])) .system-ribbon { display: none; }
 .training-timeline {

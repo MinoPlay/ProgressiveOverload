@@ -686,8 +686,21 @@ export function createTrainingView({
         const layout = session?.layout || controller.plannerDraft;
         const waitingForHistory = !session && !isReadyToStart();
         const readOnly = session?.status === 'review' || waitingForHistory;
+        const catalog = new Map(getExercises().map(exercise => [exercise.id, exercise]));
         const top = element('div', 'training-session-heading');
         const status = element('div', 'session-status');
+        const muscleCounts = new Map();
+        layout.flatMap(group => group.exerciseIds).forEach(exerciseId => {
+            const muscle = catalog.get(exerciseId)?.muscle || 'other';
+            muscleCounts.set(muscle, (muscleCounts.get(muscle) || 0) + 1);
+        });
+        const muscleSummary = Array.from(muscleCounts.entries())
+            .sort(([first], [second]) => first.localeCompare(second))
+            .map(([muscle, count]) => `${muscle.replace(/-/g, ' ').toUpperCase()} ×${count}`)
+            .join(' · ');
+        const summary = element('div', 'session-summary');
+        summary.setAttribute('role', 'group');
+        summary.setAttribute('aria-label', 'Workout summary');
         const exerciseIds = new Set(layout.flatMap(group => group.exerciseIds));
         const eligible = goals.filter(goal => exerciseIds.has(goal.exerciseId) && goal.goalVolume > 0);
         const matched = eligible.filter(goal => {
@@ -697,6 +710,7 @@ export function createTrainingView({
         const title = element('h1', 'eyebrow', 'Workout');
         title.id = 'training-title';
         status.append(title);
+        if (muscleSummary) summary.append(element('span', 'session-muscles', muscleSummary));
         if (eligible.length) {
             const overall = element('div', 'session-overall', `${matched} / ${eligible.length} GOALS`);
             overall.setAttribute('role', 'progressbar');
@@ -704,10 +718,11 @@ export function createTrainingView({
             overall.setAttribute('aria-valuemin', '0');
             overall.setAttribute('aria-valuemax', String(eligible.length));
             overall.setAttribute('aria-valuenow', String(matched));
-            status.append(overall);
+            summary.append(overall);
         } else if (session) {
-            status.append(element('span', 'session-overall', 'ESTABLISHING BASELINES'));
+            summary.append(element('span', 'session-overall', 'ESTABLISHING BASELINES'));
         }
+        if (summary.children.length) status.append(summary);
         top.append(status);
         root.append(top);
         if (!session && layout.length && baselinePreview.status === 'error') {
@@ -722,7 +737,6 @@ export function createTrainingView({
         const timeline = element('ol', 'training-timeline');
         timeline.setAttribute('role', 'list');
         timeline.setAttribute('aria-label', 'Workout exercises');
-        const catalog = new Map(getExercises().map(exercise => [exercise.id, exercise]));
         layout.forEach(group => {
             const entry = element('li', 'timeline-entry');
             entry.tabIndex = -1;

@@ -590,6 +590,22 @@ button.art-button.planner-connector.is-unlinked:not(:disabled) { opacity: .38; f
 .training-log:focus-visible { clip-path: none; }
 .system-glyph { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .training-set-count { margin: 6px 0 0; color: var(--muted); font-size: 10px; text-align: center; }
+.history-progression .planner-sparkline { height: 72px; margin: 8px 8px 0; }
+.history-volume-point {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    transform: translate(-50%, -50%);
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+}
+.history-volume-point::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--lilac); }
+.history-volume-point:is(:hover, :focus-visible)::after { background: var(--cyan); }
 .exercise-history-row { margin: 4px 0; overflow-x: auto; white-space: nowrap; font: 12px Consolas, monospace; }
 .ascend-dialog {
     width: min(94vw, 600px);

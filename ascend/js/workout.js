@@ -150,9 +150,7 @@ export function createTrainingView({
         }
         const dates = labels.slice(-15);
         const values = datasets[0].values.slice(-15);
-        const unit = exercise.requiresWeight ? 'kg·reps' : 'reps';
-        const describe = index => `${dates[index]} · ${values[index].toLocaleString()} ${unit}`;
-        return { dates, values, unit, describe };
+        return { dates, values };
     }
 
     function renderPlannerProgression(exercise) {
@@ -160,7 +158,7 @@ export function createTrainingView({
         overview.setAttribute('aria-label', `${exercise.name} progression`);
         const series = progressionSeries(overview, exercise);
         if (!series) return overview;
-        const { dates, values, unit, describe } = series;
+        const { dates, values } = series;
         const percent = getTrendPercent(values);
         if (percent !== null) {
             const sign = percent > 0 ? '+' : percent < 0 ? '−' : '';
@@ -169,6 +167,13 @@ export function createTrainingView({
             pill.setAttribute('aria-label', `Volume ${sign}${Math.abs(percent)}% since ${dates[0]}`);
             overview.append(pill);
         }
+        appendVolumeCurve(overview, exercise, dates, values);
+        return overview;
+    }
+
+    function appendVolumeCurve(overview, exercise, dates, values, inspectable = false) {
+        const unit = exercise.requiresWeight ? 'kg·reps' : 'reps';
+        const describe = index => `${dates[index]} · ${values[index].toLocaleString()} ${unit}`;
         const caption = element('p', 'progression-caption', describe(dates.length - 1));
         const spark = element('div', 'planner-sparkline');
         spark.setAttribute('role', 'group');
@@ -196,8 +201,20 @@ export function createTrainingView({
         line.setAttribute('vector-effect', 'non-scaling-stroke');
         svg.append(line);
         spark.append(svg);
+        if (inspectable) {
+            caption.setAttribute('aria-live', 'polite');
+            points.forEach(([x, y], index) => {
+                const label = describe(index);
+                const inspect = () => { caption.textContent = label; };
+                const point = button('', 'history-volume-point', inspect, label);
+                point.style.left = `${x}%`;
+                point.style.top = `${y}%`;
+                point.addEventListener('focus', inspect);
+                point.addEventListener('pointerenter', inspect);
+                spark.append(point);
+            });
+        }
         overview.append(spark, caption);
-        return overview;
     }
 
     function plannerStats(exercise) {
@@ -538,7 +555,11 @@ export function createTrainingView({
                 .map(set => `${set.reps}x${set.weight ?? ''}`);
             list.append(element('p', 'exercise-history-row', `[${date}] ${values.join(' ')}`));
         });
-        body.append(list);
+        const { labels, datasets } = getVolumeSeries([exercise], recent.flatMap(([, sets]) => sets), { id: exercise.id });
+        const overview = element('div', 'exercise-progression history-progression');
+        overview.append(element('p', 'eyebrow', 'Daily volume'));
+        appendVolumeCurve(overview, exercise, labels, datasets[0].values, true);
+        body.append(overview, list);
     }
 
     function openHistory(exercise) {

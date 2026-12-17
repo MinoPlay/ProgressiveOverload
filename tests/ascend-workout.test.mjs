@@ -815,7 +815,7 @@ test('editSession opens layout editing for active and review sessions without di
     assert.equal(controls('Apply changes').length, 0);
 });
 
-test('active logging is compact and the exercise name opens the latest 10 dates of history', async t => {
+test('active logging opens a volume curve for the same latest 10 dates as the exercise history', async t => {
     const plannedLayout = [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }];
     const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }];
     const history = [
@@ -846,9 +846,13 @@ test('active logging is compact and the exercise name opens the latest 10 dates 
     assert.equal(find(root, node => node.className === 'set-number').length, 0);
     assert.equal(find(root, node => node.tagName === 'input')[0].attributes['aria-label'], 'Press set 1 reps');
     const rows = () => find(body, node => node.className === 'exercise-history-row').map(node => node.textContent);
+    const points = () => find(body, node => node.className === 'history-volume-point');
+    const caption = () => find(body, node => node.className === 'progression-caption')[0].textContent;
+    const pointLabel = (date, value, unit) => `${date} · ${value.toLocaleString()} ${unit}`;
     status = 'loading';
     await controls('Press history')[0].click();
     assert.match(body.textContent, /Loading history/);
+    assert.equal(points().length, 0);
     status = 'ready';
     view.render();
     assert.deepEqual(rows(), [
@@ -856,10 +860,24 @@ test('active logging is compact and the exercise name opens the latest 10 dates 
         '[2026-11-20] 20x30 18x35 15x22.5',
         ...Array.from({ length: 8 }, (_, index) => `[2026-10-${19 - index}] 5x10`)
     ]);
+    assert.deepEqual(points().map(point => point.attributes['aria-label']), [
+        ...Array.from({ length: 8 }, (_, index) => pointLabel(`2026-10-${12 + index}`, 50, 'kg·reps')),
+        pointLabel('2026-11-20', 1567.5, 'kg·reps'),
+        pointLabel('2026-11-21', 0, 'kg·reps')
+    ]);
+    const [curve] = find(body, node => node.tagName === 'polyline');
+    const coordinates = curve.attributes.points.split(' ').map(point => point.split(',').map(Number));
+    assert.equal(coordinates.length, 10);
+    const [[peakX, peakY], [lastX, lastY]] = coordinates.slice(-2);
+    assert.ok(peakX < lastX && peakY < lastY, 'the curve drops from the peak to the latest date');
+    assert.equal(caption(), pointLabel('2026-11-21', 0, 'kg·reps'));
+    await points().at(-2).click();
+    assert.equal(caption(), pointLabel('2026-11-20', 1567.5, 'kg·reps'));
     view.dispose();
     assert.equal(rows().length, 0);
     await controls('Pull-ups history')[0].click();
     assert.deepEqual(rows(), ['[2026-11-20] 20x 14x']);
+    assert.deepEqual(points().map(point => point.attributes['aria-label']), [pointLabel('2026-11-20', 34, 'reps')]);
 });
 
 test('completion opens one saved-session summary after acknowledgement and Continue clears the planner', async t => {

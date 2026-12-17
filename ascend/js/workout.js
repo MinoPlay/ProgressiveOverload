@@ -682,7 +682,7 @@ export function createTrainingView({
             ));
         });
         root.append(list);
-        root.append(action('Finish session', () => controller.finish(), null, 'button button-primary'));
+        root.append(action('Finish session', () => controller.finish(), null, 'button button-primary session-finish'));
         root.append(action('Return to training', () => controller.returnToTraining(), null, 'training-secondary'));
     }
 

@@ -1,6 +1,15 @@
 // Volume metrics and goal progress for the volume-first training flow.
 
 /**
+ * Count explicit zero weight as one unit per rep and missing weights as no volume.
+ * @param {{weight: number|null, reps: number}} set
+ * @returns {number}
+ */
+export function getWeightedSetVolume({ weight, reps }) {
+    return weight === 0 ? reps : reps * (weight || 0);
+}
+
+/**
  * Calculate an exercise's volume without combining weighted and rep-only metrics.
  * @param {{requiresWeight: boolean}} exercise
  * @param {Array<{weight: number|null, reps: number}>} sets
@@ -23,7 +32,7 @@ export function calculateVolume(exercise, sets) {
         if (typeof set.weight !== 'number' || !Number.isFinite(set.weight) || set.weight < 0) {
             throw new TypeError('Each weighted set must have a non-negative numeric weight.');
         }
-        return sum + set.weight * set.reps;
+        return sum + getWeightedSetVolume(set);
     }, 0);
 
     return { metric, total };

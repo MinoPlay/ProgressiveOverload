@@ -87,7 +87,7 @@ test('volume drilldown separates kg-reps and reps and limits supersets to their 
     });
     assert.deepEqual(getVolumeSeries(exercises, workouts, { id: 'a' }), {
         labels: ['2026-01-01', '2026-01-02'],
-        datasets: [{ label: 'Volume (kg-reps)', values: [0, 1050] }]
+        datasets: [{ label: 'Volume (kg-reps)', values: [10, 1050] }]
     });
 });
 
@@ -164,14 +164,14 @@ test('weight progress is the heaviest set per day, not volume', () => {
     assert.deepEqual(getExerciseProgress(exercises[0], workouts, 'reps').values, [10, 22]);
 });
 
-test('relative progress uses chronological first-three-day baselines and stays finite at zero', () => {
+test('relative progress uses chronological first-three-day baselines, including zero-weight sets', () => {
     const workouts = [
         set('a', '2026-01-04', { weight: 40 }), set('a', '2026-01-01', { weight: 10 }),
         set('a', '2026-01-03', { weight: 30 }), set('a', '2026-01-02', { weight: 20 })
     ];
     assert.deepEqual(getExerciseProgress(exercises[0], workouts).values, [50, 100, 150, 200]);
     const zero = getExerciseProgress(exercises[0], [set('a', '2026-01-01', { weight: 0 })]);
-    assert.deepEqual(zero.values, [0]);
+    assert.deepEqual(zero.values, [100]);
 });
 
 test('unweighted exercises fall back from weight to reps', () => {

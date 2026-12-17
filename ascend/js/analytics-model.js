@@ -1,6 +1,7 @@
 // Pure analytics calculations; rankings retain the original distinct-day semantics.
 
 import { aggregateByWeek, calculateProgressPercentage } from '../../js/chart-helpers.js';
+import { getWeightedSetVolume } from './volume.js';
 
 function dateKey(date) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -112,7 +113,7 @@ function volumeDatasets(exercises, workouts, labels) {
         if (!exercise) return;
         const index = exercise.requiresWeight ? 0 : 1;
         present[index] = true;
-        const value = exercise.requiresWeight ? workout.reps * (workout.weight || 0) : workout.reps;
+        const value = exercise.requiresWeight ? getWeightedSetVolume(workout) : workout.reps;
         totals[index].set(workout.date, (totals[index].get(workout.date) || 0) + value);
     });
     return ['Volume (kg-reps)', 'Reps (unweighted)'].flatMap((label, index) => present[index]
@@ -288,6 +289,6 @@ export function getExerciseProgress(exercise, workouts, metric = 'relative') {
         : metric === 'reps'
             ? daily.map(sets => sets.reduce((sum, set) => sum + set.reps, 0))
             : calculateProgressPercentage(daily.map(sets => sets.reduce((sum, set) =>
-                sum + (exercise.requiresWeight ? set.reps * (set.weight || 0) : set.reps), 0)));
+                sum + (exercise.requiresWeight ? getWeightedSetVolume(set) : set.reps), 0)));
     return { metric, labels, values };
 }

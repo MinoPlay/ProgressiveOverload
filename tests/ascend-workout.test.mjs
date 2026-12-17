@@ -350,6 +350,8 @@ test('all entered sets share the combined projected color and update without mov
     assert.deepEqual(contributions.map(node => node.attributes['data-projection']), ['', '']);
     enter(inputs[3], '51');
     assert.deepEqual(contributions.map(node => node.attributes['data-projection']), ['above', 'above']);
+    enter(inputs[3], '0');
+    assert.equal(contributions[1].textContent, '1%');
     enter(inputs[3], '');
     assert.deepEqual(contributions.map(node => node.attributes['data-projection']), ['below', '']);
     assert.equal(contributions[1].textContent, '—');
@@ -863,14 +865,14 @@ test('active logging opens a volume curve for the same latest 10 dates as the ex
     assert.deepEqual(points().map(point => point.attributes['aria-label']), [
         ...Array.from({ length: 8 }, (_, index) => pointLabel(`2026-10-${12 + index}`, 50, 'kg·reps')),
         pointLabel('2026-11-20', 1567.5, 'kg·reps'),
-        pointLabel('2026-11-21', 0, 'kg·reps')
+        pointLabel('2026-11-21', 10, 'kg·reps')
     ]);
     const [curve] = find(body, node => node.tagName === 'polyline');
     const coordinates = curve.attributes.points.split(' ').map(point => point.split(',').map(Number));
     assert.equal(coordinates.length, 10);
     const [[peakX, peakY], [lastX, lastY]] = coordinates.slice(-2);
     assert.ok(peakX < lastX && peakY < lastY, 'the curve drops from the peak to the latest date');
-    assert.equal(caption(), pointLabel('2026-11-21', 0, 'kg·reps'));
+    assert.equal(caption(), pointLabel('2026-11-21', 10, 'kg·reps'));
     await points().at(-2).click();
     assert.equal(caption(), pointLabel('2026-11-20', 1567.5, 'kg·reps'));
     view.dispose();

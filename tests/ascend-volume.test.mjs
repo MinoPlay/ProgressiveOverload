@@ -18,6 +18,15 @@ test('weighted volume is weight multiplied by reps across any number of sets', (
     assert.deepEqual(result, { metric: 'kg-reps', total: 1750 });
 });
 
+test('zero weight counts one unit per rep without rounding positive weights up', () => {
+    const result = calculateVolume(
+        { requiresWeight: true },
+        [{ weight: 0, reps: 8 }, { weight: 0.5, reps: 6 }, { weight: 10, reps: 5 }]
+    );
+
+    assert.deepEqual(result, { metric: 'kg-reps', total: 61 });
+});
+
 test('bodyweight volume counts reps and does not add weights', () => {
     const result = calculateVolume(
         { requiresWeight: false },

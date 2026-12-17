@@ -25,13 +25,13 @@ test('insight range is the current calendar month up to today', () => {
 test('totals count all history with this-month change, weighted-only volume and newly trained exercises', () => {
     const { total, change } = summarizeTotals(exercises, [
         set('a', '2026-11-20'),
-        set('a', '2026-12-02'),
+        set('a', '2026-12-02', { weight: 0 }),
         set('b', '2026-12-02', { weight: null }),
         set('deleted', '2026-12-03'),
         set('c', '2026-12-20')
     ], range);
-    assert.deepEqual(total, { days: 3, sets: 4, volume: 100, reps: 40, exercises: 2 });
-    assert.deepEqual(change, { days: 2, sets: 3, volume: 50, reps: 30, exercises: 1 });
+    assert.deepEqual(total, { days: 3, sets: 4, volume: 60, reps: 40, exercises: 2 });
+    assert.deepEqual(change, { days: 2, sets: 3, volume: 10, reps: 30, exercises: 1 });
 });
 
 test('weekly streak survives an empty current week and stops at a gap', () => {
@@ -68,14 +68,14 @@ test('records beat all earlier history by weight or unweighted reps and ignore f
 test('movers compare this month average daily volume with the last three earlier days', () => {
     const movers = getTopMovers(exercises, [
         set('a', '2026-10-01', { weight: 100 }),
-        set('a', '2026-11-01'), set('a', '2026-11-02'), set('a', '2026-11-03'),
+        set('a', '2026-11-01', { weight: 0 }), set('a', '2026-11-02'), set('a', '2026-11-03'),
         set('a', '2026-12-02', { weight: 10 }),
         set('b', '2026-11-01', { weight: null }),
         set('b', '2026-12-02', { reps: 5, weight: null }),
         set('c', '2026-12-02')
     ], range);
     assert.deepEqual(movers, {
-        improving: [{ id: 'a', name: 'Alpha', change: 100 }],
+        improving: [{ id: 'a', name: 'Alpha', change: 173 }],
         stalling: [{ id: 'b', name: 'Beta', change: -50 }]
     });
 });

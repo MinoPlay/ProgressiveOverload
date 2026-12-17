@@ -1,6 +1,7 @@
 // Pure training insight calculations for the Insights tab.
 
 import { getPeriodRange } from './analytics-model.js';
+import { getWeightedSetVolume } from './volume.js';
 
 function parseDate(value) {
     const [year, month, day] = value.split('-').map(Number);
@@ -12,7 +13,7 @@ function weekStart(date) {
 }
 
 function dailyVolume(exercise, sets) {
-    return sets.reduce((sum, set) => sum + (exercise.requiresWeight ? set.reps * (set.weight || 0) : set.reps), 0);
+    return sets.reduce((sum, set) => sum + (exercise.requiresWeight ? getWeightedSetVolume(set) : set.reps), 0);
 }
 
 function groupByExercise(exercises, workouts) {
@@ -32,7 +33,7 @@ function totals(byId, workouts) {
         days: new Set(workouts.map(workout => workout.date)).size,
         sets: workouts.length,
         volume: workouts.reduce((sum, workout) => byId.get(workout.exerciseId)?.requiresWeight
-            ? sum + workout.reps * (workout.weight || 0) : sum, 0),
+            ? sum + getWeightedSetVolume(workout) : sum, 0),
         reps: workouts.reduce((sum, workout) => sum + workout.reps, 0),
         exercises: new Set(workouts.filter(workout => byId.has(workout.exerciseId)).map(workout => workout.exerciseId)).size
     };

@@ -108,14 +108,17 @@ begin
     perform progressive_overload.ascend_log_set('zero', 'a', 'zero-set', 'zero', 10, 0, 1);
     perform progressive_overload.ascend_review_session('zero', 2);
     perform progressive_overload.ascend_finish_session('zero', 3);
-    perform progressive_overload.ascend_start_session('after-zero', '2026-01-09',
+    snapshot := progressive_overload.ascend_start_session('after-zero', '2026-01-09',
         '[{"id":"a","type":"single","exerciseIds":["zero"]}]');
-    perform progressive_overload.ascend_log_set('after-zero', 'a', 'after-zero-set', 'zero', 10, 1, 1);
+    if (snapshot #>> '{goals,0,goal_volume}')::numeric is distinct from 10 then
+        raise exception 'A completed 0 kg set must set the next volume goal to its rep count';
+    end if;
+    perform progressive_overload.ascend_log_set('after-zero', 'a', 'after-zero-set', 'zero', 10, 0, 1);
     perform progressive_overload.ascend_review_session('after-zero', 2);
     snapshot := progressive_overload.ascend_finish_session('after-zero', 3);
     if not exists (select 1 from jsonb_array_elements(snapshot #> '{session,completion_rewards,xpLines}') l
-        where l ->> 'key' = 'exercise-day:2026-01-09:zero' and (l ->> 'amount')::integer = 15) then
-        raise exception 'Zero usable baseline must grant baseline XP, not an increase reward';
+        where l ->> 'key' = 'exercise-day:2026-01-09:zero' and (l ->> 'amount')::integer = 25) then
+        raise exception 'Repeating a 0 kg set at the same reps must match the volume goal';
     end if;
     begin
         perform progressive_overload.ascend_equip_title('training');

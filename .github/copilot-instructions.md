@@ -59,13 +59,15 @@ server.js    → Node.js dev server (CommonJS, port 3000)
 
 ## Feature Context Files
 
+Before changing user-facing behavior, consult the [Feature Map](../docs/features/README.md) and follow the [feature-map skill](skills/feature-map/SKILL.md) to maintain and verify the affected entries.
+
 Detailed context for each feature lives in `.github/features/`. Reference the relevant file(s) when working on that area of the codebase.
 
 | File | When to reference |
 |---|---|
 | [`features/workout-logger.md`](features/workout-logger.md) | Anything in `workout.html` or `js/workouts.js` — exercise cards, set rows, planner session, iframe submit flow |
 | [`features/exercise-management.md`](features/exercise-management.md) | Anything in `js/exercises.js` — CRUD, equipment types, muscle groups, toggle-chip filters |
-| [`features/session-templates.md`](features/session-templates.md) | Anything in `js/templates.js` — template editor, loading templates into the planner |
+| [`features/session-templates.md`](features/session-templates.md) | Retired saved templates and constraints on preserving historical records |
 | [`features/workout-history.md`](features/workout-history.md) | Anything in `js/history.js` — history rendering, week grouping, day modal |
 | [`features/statistics-charts.md`](features/statistics-charts.md) | Anything in `js/charts.js` or `js/chart-helpers.js` — Chart.js rendering, 1RM, PRs, aggregation |
 | [`skills/rankings-tab/SKILL.md`](skills/rankings-tab/SKILL.md) | Anything in `js/rankings.js` — the star Rankings tab, exercise/superset day-count leaderboards, trophies, muscle/time filters |

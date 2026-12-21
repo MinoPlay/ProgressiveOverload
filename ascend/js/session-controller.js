@@ -127,6 +127,7 @@ export function createSessionController({
          * @returns {Promise<void>}
          */
         async saveRow(exerciseId, rowId, values) {
+            if (!this.snapshot && this.busy) throw new Error('The workout draft is being saved.');
             const rows = this.getRows(exerciseId);
             const row = rows.find(row => row.id === rowId);
             if (!row || row.workoutId) throw new Error('This set row is not available for editing.');
@@ -158,9 +159,26 @@ export function createSessionController({
 
         async savePlannerDraft(layout) {
             assertLayoutLoadAllowed(this);
-            const draft = structuredClone(layout);
-            await journal.put(`${journalKey}:planner`, draft);
-            this.plannerDraft = draft;
+            this.busy = true;
+            const write = async () => {
+                const nextLayout = structuredClone(layout);
+                const ids = new Set(nextLayout.flatMap(group => group.exerciseIds));
+                const exercises = this.snapshot ? {} : Object.fromEntries(
+                    Object.entries(this.drafts).filter(([id]) => ids.has(id))
+                );
+                await journal.putMany([
+                    [`${journalKey}:planner`, nextLayout],
+                    [`${journalKey}:draft:planner`, { version: 2, exercises, undoTarget: null }]
+                ]);
+                this.plannerDraft = nextLayout;
+                this.drafts = exercises;
+            };
+            this.draftWrite = this.draftWrite.then(write, write);
+            try {
+                await this.draftWrite;
+            } finally {
+                this.busy = false;
+            }
         },
 
         async saveDraft(exerciseId, values) {

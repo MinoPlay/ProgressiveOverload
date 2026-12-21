@@ -46,6 +46,7 @@ export function createTrainingView({
     let xpDialog = null;
     let historyDialog = null;
     let focusRowId = null;
+    let focusedSetInputId = null;
     let focusTarget = null;
     let focusGroupId = null;
     let exercisePicker = null;
@@ -138,6 +139,12 @@ export function createTrainingView({
         return node;
     }
 
+    function announceRestoredSet({ exerciseId, rowId }) {
+        const rowIndex = controller.drafts[exerciseId].rows.findIndex(row => row.id === rowId);
+        focusRowId = rowId;
+        announcement = `${exerciseById(exerciseId).name} set ${rowIndex + 1} restored.`;
+    }
+
     function showPending() {
         if (!controller.pending) return;
         const panel = element('div', 'training-message', controller.pendingConflict
@@ -147,8 +154,9 @@ export function createTrainingView({
         const retry = controller.pendingConflict
             ? button('Refresh session', 'training-button', () => run(() => controller.refreshPending()))
             : button('Retry', 'training-button', () => run(async () => {
-                const finishAfterReview = controller.pending.finishAfterReview;
+                const { kind, request, finishAfterReview } = controller.pending;
                 await controller.retryPending();
+                if (kind === 'undo') announceRestoredSet(request);
                 if (finishAfterReview) await completeSession();
             }));
         retry.disabled = controller.busy;
@@ -263,10 +271,16 @@ export function createTrainingView({
         return element('p', 'planner-stats', `${last.sets} × ${reps} reps • ${load}`);
     }
 
-    function renderLayoutEditor() {
+    async function clearWorkout() {
+        if (!window.confirm('Clear this unstarted workout and its set inputs?')) return false;
+        await controller.savePlannerDraft([]);
+        return true;
+    }
+
+    function renderLayoutEditor(isDraft) {
         const exerciseCatalog = new Map(getExercises().map(exercise => [exercise.id, exercise]));
         const header = element('div', 'training-heading');
-        header.append(element('p', 'eyebrow', 'SESSION ADJUSTMENT'));
+        header.append(element('p', 'eyebrow', isDraft ? 'EDIT WORKOUT' : 'SESSION ADJUSTMENT'));
         root.append(header);
         const plannerActions = element('div', 'planner-actions');
 
@@ -357,8 +371,13 @@ export function createTrainingView({
         root.append(list);
         plannerActions.classList.add('planner-bottom-actions');
         plannerActions.append(artAction('confirm', 'Apply changes', async () => {
-            layoutEditSubmitted = true;
-            await controller.editLayout(groups);
+            if (isDraft) {
+                if (groups.length) await controller.savePlannerDraft(groups);
+                else if (!await clearWorkout()) return;
+            } else {
+                layoutEditSubmitted = true;
+                await controller.editLayout(groups);
+            }
             editingSession = false;
             layoutEditSubmitted = false;
         }));
@@ -367,7 +386,7 @@ export function createTrainingView({
             layoutEditSubmitted = false;
             groups = [];
         }));
-        plannerActions.append(artAction('remove', 'Delete session', async () => {
+        if (!isDraft) plannerActions.append(artAction('remove', 'Delete session', async () => {
             if (!window.confirm('Delete this session and all sets logged in it?')) return;
             await controller.deleteSession();
             editingSession = false;
@@ -380,6 +399,7 @@ export function createTrainingView({
     function createInput(exercise, row, setNumber, field, labelText, onInput, readOnly) {
         const label = element('label', 'set-field');
         const input = element('input', 'set-input');
+        input.id = `set-${row.id}-${field}`;
         input.type = 'number';
         input.inputMode = field === 'reps' ? 'numeric' : 'decimal';
         input.min = field === 'reps' ? '1' : '0';
@@ -389,7 +409,7 @@ export function createTrainingView({
         input.disabled = readOnly || controller.busy || !!controller.pending;
         const setName = `${exercise.name} set ${setNumber}`;
         input.setAttribute('aria-label', `${setName} ${labelText.toLowerCase()}`);
-        if (field === 'reps' && row.id === focusRowId) focusTarget = input;
+        if (input.id === focusedSetInputId || (field === 'reps' && row.id === focusRowId)) focusTarget = input;
         const save = () => {
             onInput?.();
             return controller.saveRow(exercise.id, row.id, { [field]: input.value }).catch(failure => notify(
@@ -398,7 +418,7 @@ export function createTrainingView({
         };
         input.addEventListener('input', save);
         label.append(input);
-        if (field !== 'reps') return { control: label, input };
+        if (field !== 'reps' || row.workoutId) return { control: label, input };
 
         const control = element('div', 'set-reps-control');
         const arrows = element('div', 'set-reps-arrows');
@@ -503,19 +523,28 @@ export function createTrainingView({
             });
         };
         rows.forEach((row, rowIndex) => {
-            if (row.workoutId) return;
+            const saved = sets.find(set => set.id === row.workoutId);
             const fields = element('div', 'training-set-row');
             if (!exercise.requiresWeight) fields.classList.add('is-bodyweight');
+            if (row.workoutId) fields.classList.add('is-saved');
             let weight = null;
-            const contribution = element('small', 'set-volume-percent', '—');
-            const reps = createInput(exercise, row, rowIndex + 1, 'reps', 'Reps', updateContributions, readOnly);
+            const contribution = element('small', 'set-volume-percent', saved && goalVolume
+                ? `${Math.round(calculateVolume(exercise, [saved]).total / goalVolume * 100)}%` : '—');
+            const values = saved ? { ...row, reps: String(saved.reps), weight: String(saved.weight ?? '') } : row;
+            const locked = readOnly || !!row.workoutId;
+            const reps = createInput(exercise, values, rowIndex + 1, 'reps', 'Reps', updateContributions, locked);
             fields.append(contribution, reps.control);
             if (exercise.requiresWeight) {
-                weight = createInput(exercise, row, rowIndex + 1, 'weight', 'kg', updateContributions, readOnly);
+                weight = createInput(exercise, values, rowIndex + 1, 'weight', 'kg', updateContributions, locked);
                 fields.append(weight.control);
             }
-            entries.push({ reps, weight, contribution });
+            if (!row.workoutId) entries.push({ reps, weight, contribution });
             const log = action('✓', async () => {
+                if (row.workoutId) {
+                    await controller.undoSet();
+                    announceRestoredSet({ exerciseId, rowId: row.id });
+                    return;
+                }
                 if (reps.input.value === '' || (weight && weight.input.value === '')) {
                     throw new Error('Enter reps and weight before completing the set.');
                 }
@@ -525,7 +554,8 @@ export function createTrainingView({
                 await controller.logSet(group.id, exerciseId, repsValue, weightValue, row.id);
                 announcement = `${exercise.name} set ${rowIndex + 1} saved.`;
             }, `Complete ${exercise.name} set ${rowIndex + 1}`, 'training-log');
-            log.disabled ||= readOnly;
+            log.setAttribute('aria-pressed', String(!!row.workoutId));
+            log.disabled ||= readOnly || (!!row.workoutId && controller.undoTarget?.workoutId !== row.workoutId);
             fields.append(log);
             panel.append(fields);
         });
@@ -647,31 +677,32 @@ export function createTrainingView({
     }
 
     function openTimelinePicker(layout) {
+        const appendGroup = async exerciseIds => {
+            if (controller.busy || controller.pending) throw new Error('Resolve the pending session operation first.');
+            const current = controller.snapshot?.session.layout || controller.plannerDraft;
+            const duplicate = exerciseIds.find(id => current.some(group => group.exerciseIds.includes(id)));
+            if (duplicate) throw new Error(`${exerciseById(duplicate).name} is already in this workout.`);
+            const group = { id: crypto.randomUUID(), type: exerciseIds.length === 2 ? 'superset' : 'single', exerciseIds };
+            const next = [...current, group];
+            error = '';
+            focusGroupId = group.id;
+            try {
+                if (controller.snapshot) await controller.editLayout(next);
+                else await startSession(next);
+            } catch (failure) {
+                if (!controller.pending) {
+                    focusGroupId = null;
+                    throw failure;
+                }
+                error = failure.message;
+                notify(failure.message, true);
+            }
+        };
         exercisePicker = createExercisePicker({
             exercises: getExercises(),
             excludeIds: layout.flatMap(group => group.exerciseIds),
-            onSelect: async exercise => {
-                if (controller.busy || controller.pending) throw new Error('Resolve the pending session operation first.');
-                const current = controller.snapshot?.session.layout || controller.plannerDraft;
-                if (current.some(group => group.exerciseIds.includes(exercise.id))) {
-                    throw new Error(`${exercise.name} is already in this workout.`);
-                }
-                const group = { id: crypto.randomUUID(), type: 'single', exerciseIds: [exercise.id] };
-                const next = [...current, group];
-                error = '';
-                focusGroupId = group.id;
-                try {
-                    if (controller.snapshot) await controller.editLayout(next);
-                    else await startSession(next);
-                } catch (failure) {
-                    if (!controller.pending) {
-                        focusGroupId = null;
-                        throw failure;
-                    }
-                    error = failure.message;
-                    notify(failure.message, true);
-                }
-            }
+            onSelect: exercise => appendGroup([exercise.id]),
+            onSelectPair: (first, second) => appendGroup([first.id, second.id])
         });
         exercisePicker.dialog.addEventListener('close', () => {
             exercisePicker = null;
@@ -773,24 +804,13 @@ export function createTrainingView({
             }));
             root.append(review);
         }
-        if (controller.undoTarget && !readOnly) {
-            const target = controller.undoTarget;
-            const undo = element('div', 'session-undo');
-            const setNumber = controller.drafts[target.exerciseId].rows.findIndex(row => row.id === target.rowId) + 1;
-            undo.append(element('span', '', `${exerciseById(target.exerciseId).name} · set ${setNumber} saved`));
-            undo.append(action('Undo', async () => {
-                await controller.undoSet();
-                focusRowId = target.rowId;
-                announcement = 'Set restored.';
-            }, 'Undo last set'));
-            root.append(undo);
-        }
         const actions = element('div', 'timeline-actions');
         const add = button('+', 'training-log', () => openTimelinePicker(layout), 'Add exercise');
         add.disabled = readOnly || controller.busy || !!controller.pending;
         const complete = action('✓', completeSession, 'Complete workout', 'training-log');
         complete.disabled ||= !session;
         actions.append(add, complete);
+        if (!session && layout.length) actions.append(action('Clear workout', clearWorkout));
         root.append(actions);
     }
 
@@ -980,6 +1000,8 @@ export function createTrainingView({
         ensureBaselinePreview();
         charts.dispose();
         focusTarget = null;
+        const active = document.activeElement;
+        focusedSetInputId = active && root.contains(active) ? active.id : null;
         root.replaceChildren();
         if (editingSession && layoutEditSubmitted && controller.snapshot &&
             JSON.stringify(groups) === JSON.stringify(controller.snapshot.session.layout) &&
@@ -995,7 +1017,7 @@ export function createTrainingView({
         showPending();
         try {
             const status = controller.snapshot?.session.status;
-            if (editingSession) renderLayoutEditor();
+            if (editingSession) renderLayoutEditor(!status);
             else if (status === 'completed') {
                 renderCompleted();
                 showCompletion();
@@ -1019,18 +1041,21 @@ export function createTrainingView({
             root.append(live);
         }
         if (focusTarget && !controller.busy && !controller.pending) {
-            focusTarget.focus();
+            focusTarget.focus({ preventScroll: !!focusedSetInputId && focusTarget.id === focusedSetInputId });
             focusRowId = null;
             focusGroupId = null;
         }
         if (historyDialog?.dialog.open) renderHistory();
     }
 
-    /** Open the session layout editor for an active or review session without discarding an open edit. */
+    /** Open the layout editor without discarding an open edit. */
     function editSession() {
         const status = controller.snapshot?.session.status;
-        if (editingSession || controller.busy || controller.pending || !['active', 'review'].includes(status)) return;
-        groups = structuredClone(controller.snapshot.session.layout);
+        if (editingSession || controller.busy || controller.pending) return;
+        const layout = ['active', 'review'].includes(status) ? controller.snapshot.session.layout
+            : !status ? controller.plannerDraft : [];
+        if (!layout.length) return;
+        groups = structuredClone(layout);
         editingSession = true;
         render();
     }
@@ -1043,7 +1068,6 @@ export function createTrainingView({
         ids.forEach(exerciseById);
         if (controller.plannerDraft.length && !window.confirm('Replace the exercises in your unstarted workout?')) return false;
         await controller.savePlannerDraft(layout);
-        if (controller.snapshot) controller.drafts = {};
         controller.snapshot = null;
         editingSession = false;
         error = warnings.join(' ');

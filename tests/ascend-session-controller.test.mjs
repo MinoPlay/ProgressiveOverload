@@ -8,6 +8,7 @@ function createJournal() {
     return {
         async get(key) { return records.get(key) || null; },
         async put(key, value) { records.set(key, structuredClone(value)); },
+        async putMany(entries) { for (const [key, value] of entries) await this.put(key, value); },
         async remove(key) { records.delete(key); }
     };
 }
@@ -126,7 +127,7 @@ test('old single-entry drafts retain the next input even after three sets were a
     assert.equal(rows[3].workoutId, null);
 });
 
-test('acknowledged rows hide independently and one-step Undo survives navigation and reload', async () => {
+test('acknowledged rows retain their identity and one-step undo survives navigation and reload', async () => {
     const journal = createJournal();
     const storage = createStorage(journal);
     const options = { storage, journal, userId: 'user-1' };

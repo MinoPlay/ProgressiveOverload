@@ -78,6 +78,7 @@ async function fixture(t, {
     const journal = {
         async get(key) { return records.get(key); },
         async put(key, value) { records.set(key, structuredClone(value)); },
+        async putMany(entries) { for (const [key, value] of entries) await this.put(key, value); },
         async remove(key) { records.delete(key); }
     };
     let view;
@@ -274,8 +275,9 @@ test('refreshing a baseline preserves drafted input and restored plans fetch fre
     assert.equal(restored.snapshot, null);
 });
 
-test('set rows hide only after acknowledgement, retain other edits and restore through one-step Undo', async t => {
+test('saved rows stay checked, retain other edits and restore by deselecting the latest row', async t => {
     let acknowledge;
+    let failUndo = true;
     const response = new Promise(resolve => { acknowledge = resolve; });
     const plannedLayout = [...layout, { id: 'two', type: 'single', exerciseIds: ['pull'] }];
     const snapshot = {
@@ -299,6 +301,7 @@ test('set rows hide only after acknowledgement, retain other edits and restore t
             },
             async getAscendSession() { return structuredClone(snapshot); },
             async undoAscendSet() {
+                if (failUndo) throw new Error('Connection lost.');
                 snapshot.workouts.pop();
                 snapshot.session.revision++;
                 return structuredClone(snapshot);
@@ -307,7 +310,8 @@ test('set rows hide only after acknowledgement, retain other edits and restore t
     });
     controller.snapshot = structuredClone(snapshot);
     view.render();
-    const rowNodes = () => find(root, node => node.className === 'training-set-row');
+    const rowNodes = () => find(root, node => node.className?.trim().split(/\s+/).includes('training-set-row') &&
+        !node.className.includes('is-bodyweight'));
     assert.equal(rowNodes().length, 3);
     const pressInputs = find(root, node => node.tagName === 'input' && node.attributes['aria-label'].startsWith('Press'));
     assert.deepEqual(pressInputs.map(input => input.value), ['8', '50', '6', '55', '', '']);
@@ -326,19 +330,28 @@ test('set rows hide only after acknowledgement, retain other edits and restore t
     await saving;
     view.render();
     assert.equal(focusCalls.length, focusCount);
-    assert.equal(rowNodes().length, 2);
+    assert.equal(rowNodes().length, 3);
     assert.equal(controls('Increase reps for Press set 1').length, 0);
     assert.equal(controller.getRows('press')[1].reps, '7');
-    assert.equal(controls('Undo last set').length, 1);
+    assert.equal(controls('Complete Press set 1')[0].attributes['aria-pressed'], 'true');
+    assert.deepEqual(find(rowNodes()[0], node => node.tagName === 'input').map(input => [input.value, input.disabled]),
+        [['8', true], ['50', true]]);
+    assert.equal(find(rowNodes()[0], node => node.className === 'set-volume-percent')[0].textContent, '33%');
+    assert.equal(controls('Undo last set').length, 0);
     assert.equal(controls('Complete Pull-ups set 1').length, 1);
-    await controls('Undo last set')[0].click();
+    await controls('Complete Press set 1')[0].click();
+    assert.equal(controls('Complete Press set 1')[0].attributes['aria-pressed'], 'true');
+    assert.equal(controls('Complete Press set 1')[0].disabled, true);
+    assert.match(root.textContent, /Connection lost/);
+    failUndo = false;
+    await controls('Retry')[0].click();
     assert.ok(focusCalls.length > focusCount);
     assert.equal(document.activeElement.tagName, 'input');
     assert.equal(rowNodes().length, 3);
     assert.equal(controls('Undo last set').length, 0);
     assert.equal(snapshot.workouts.length, 0);
     assert.equal(controller.getRows('press')[0].reps, '8');
-    assert.equal(controls('Complete Press set 1').length, 1);
+    assert.equal(controls('Complete Press set 1')[0].attributes['aria-pressed'], 'false');
     assert.equal(controls('Complete Pull-ups set 1').length, 1);
 });
 
@@ -387,7 +400,7 @@ test('a superset marker tracks both exercises, and Complete finishes directly ev
     assert.equal(controller.snapshot.workouts.length, 6);
 });
 
-test('completing final weighted and bodyweight sets in a superset does not move focus', async t => {
+test('completing weighted and bodyweight sets retains their fields without moving focus', async t => {
     const pair = [{ id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] }];
     const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }];
     const snapshot = {
@@ -395,7 +408,7 @@ test('completing final weighted and bodyweight sets in a superset does not move 
         goals: [{ exerciseId: 'press', goalVolume: null }, { exerciseId: 'pull', goalVolume: null }],
         workouts: []
     };
-    const { view, controller, controls, focusCalls } = await fixture(t, {
+    const { root, view, controller, controls, focusCalls } = await fixture(t, {
         catalog,
         rerenderOnChange: true,
         storage: {
@@ -418,6 +431,11 @@ test('completing final weighted and bodyweight sets in a superset does not move 
     assert.equal(focusCalls.length, focusCount);
     await controls('Complete Pull-ups set 1')[0].click();
     assert.equal(focusCalls.length, focusCount);
+    assert.equal(controls('Complete Pull-ups set 1')[0].attributes['aria-pressed'], 'true');
+    const savedInputs = find(root, node => node.tagName === 'input' &&
+        node.attributes['aria-label'].startsWith('Pull-ups set 1 '));
+    assert.deepEqual(savedInputs.map(input => [input.attributes['aria-label'], input.value, input.disabled]),
+        [['Pull-ups set 1 reps', '8', true]]);
 });
 
 test('set percentages precede reps and indicate whether saving the set would exceed the goal', async t => {
@@ -510,8 +528,10 @@ test('all entered sets share the combined projected color and update without mov
         workouts: [{ id: 'saved', exerciseId: 'press', reps: 10, weight: 20 }]
     };
     view.render();
-    const inputs = find(root, node => node.tagName === 'input');
-    const contributions = find(root, node => node.className === 'set-volume-percent');
+    const inputs = find(root, node => node.tagName === 'input' && !node.disabled);
+    const pendingContributions = () => find(root, node => node.className === 'set-volume-percent' &&
+        node.attributes['data-projection'] !== undefined);
+    const contributions = pendingContributions();
     const enter = (input, value) => {
         input.value = value;
         input.listeners.input();
@@ -533,8 +553,7 @@ test('all entered sets share the combined projected color and update without mov
     assert.equal(contributions[1].textContent, '—');
     assert.equal(focusCalls.length, 0);
     view.render();
-    assert.deepEqual(find(root, node => node.className === 'set-volume-percent')
-        .map(node => node.attributes['data-projection']), ['below', '']);
+    assert.deepEqual(pendingContributions().map(node => node.attributes['data-projection']), ['below', '']);
 });
 
 test('decimal volume equal to the goal remains neutral', async t => {
@@ -545,12 +564,13 @@ test('decimal volume equal to the goal remains neutral', async t => {
         workouts: [{ id: 'saved', exerciseId: 'press', reps: 1, weight: 0.1 }]
     };
     view.render();
-    const inputs = find(root, node => node.tagName === 'input');
+    const inputs = find(root, node => node.tagName === 'input' && !node.disabled);
     inputs[0].value = '1';
     inputs[0].listeners.input();
     inputs[1].value = '0.2';
     inputs[1].listeners.input();
-    const contribution = find(root, node => node.className === 'set-volume-percent')[0];
+    const contribution = find(root, node => node.className === 'set-volume-percent' &&
+        node.attributes['data-projection'] !== undefined)[0];
     assert.equal(contribution.textContent, '67%');
     assert.equal(contribution.attributes['data-projection'], '');
 });
@@ -637,7 +657,7 @@ test('Train ends with Add exercise and Complete; only adding is available before
     assert.equal(controls('Complete workout')[0].disabled, true);
 });
 
-test('exercises append to the timeline and can be linked only in the layout editor', async t => {
+test('single exercises still append to the timeline and can be linked in the layout editor', async t => {
     t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 10, 30, 23, 59).getTime() });
     const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false }];
     const { controller, controls, root, body, focusCalls, view } = await fixture(t, {
@@ -679,6 +699,65 @@ test('exercises append to the timeline and can be linked only in the layout edit
     assert.equal(controls('Unlink superset').length, 0);
 });
 
+test('editing a loaded draft preserves retained inputs and clearing persists without starting a session', async t => {
+    const pair = { id: 'pair', type: 'superset', exerciseIds: ['press', 'pull'] };
+    const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false },
+        { id: 'dip', name: 'Dips', requiresWeight: false }];
+    const { view, controller, controls, body, options } = await fixture(t, { catalog });
+    await view.loadLayout([pair]);
+    const enter = async (id, value) => controller.saveRow(id, controller.getRows(id)[0].id, { reps: value });
+    await enter('press', '12');
+    await enter('pull', '5');
+    view.editSession();
+    assert.equal(controls('Delete session').length, 0);
+    await controls('Remove group')[0].click();
+    await controls('Cancel')[0].click();
+    assert.deepEqual(controller.plannerDraft, [pair]);
+    view.editSession();
+    await controls('Replace Press')[0].click();
+    await find(body, node => node.tagName === 'button' && node.ownText === 'Dips')[0].click();
+    await controls('Apply changes')[0].click();
+    assert.equal(controller.snapshot, null);
+    const resumed = createSessionController(options);
+    await resumed.load();
+    assert.deepEqual(resumed.plannerDraft, [{ ...pair, exerciseIds: ['dip', 'pull'] }]);
+    assert.equal(resumed.getRows('pull')[0].reps, '5');
+    assert.equal(resumed.drafts.press, undefined);
+    window.confirm = () => false;
+    await controls('Clear workout')[0].click();
+    assert.equal(controller.plannerDraft.length, 1);
+    window.confirm = () => true;
+    await controls('Clear workout')[0].click();
+    await resumed.load();
+    assert.deepEqual(resumed.plannerDraft, []);
+    assert.deepEqual(resumed.drafts, {});
+});
+
+test('the timeline picker commits a pair only after both exercises are selected', async t => {
+    const catalog = [...exercises, { id: 'pull', name: 'Pull-ups', requiresWeight: false },
+        { id: 'dip', name: 'Dips', requiresWeight: false }];
+    const { body, controller, controls, root, view } = await fixture(t, { catalog });
+    await view.loadLayout(layout);
+    const pick = label => find(body, node => node.tagName === 'button' &&
+        (node.ownText === label || node.attributes['aria-label'] === label))[0];
+    const begin = async () => {
+        await controls('Add exercise')[0].click();
+        await pick('Add as superset').click();
+        assert.equal(pick('Press'), undefined);
+        await pick('Pull-ups').click();
+        assert.equal(pick('Pull-ups'), undefined);
+    };
+    await begin();
+    await pick('Close dialog').click();
+    assert.equal(controller.snapshot, null);
+    assert.deepEqual(controller.plannerDraft, layout);
+    await begin();
+    await pick('Dips').click();
+    assert.deepEqual(controller.snapshot.session.layout.map(({ type, exerciseIds }) => [type, exerciseIds]), [
+        ['single', ['press']], ['superset', ['pull', 'dip']]
+    ]);
+    assert.equal(find(root, node => node.attributes['aria-label'] === 'Superset: Pull-ups and Dips').length, 1);
+});
 test('a Journal-loaded timeline retains drafted sets on reload and starts when the first set is logged', async t => {
     const requests = [];
     let active;

@@ -50,7 +50,7 @@ export function createFilters({ root, exercises, filters, onChange, searchable =
 }
 
 /** Open a filtered exercise picker; selection may return false to keep it open for multiple additions. */
-export function createExercisePicker({ exercises, excludeIds = [], onSelect, title = 'Choose exercise' }) {
+export function createExercisePicker({ exercises, excludeIds = [], onSelect, onSelectPair, title = 'Choose exercise' }) {
     const { dialog, body, close } = openDialog(title);
     const filters = { equipment: '', muscle: '', query: '' };
     const excluded = new Set(excludeIds);
@@ -59,16 +59,46 @@ export function createExercisePicker({ exercises, excludeIds = [], onSelect, tit
     const message = element('p', 'training-error');
     message.hidden = true;
     message.setAttribute('role', 'alert');
+    let pairing = false;
+    let first = null;
+    const pairStatus = element('p', 'muted');
+    pairStatus.hidden = true;
+    pairStatus.setAttribute('role', 'status');
+    const updatePairStatus = () => {
+        pairStatus.hidden = !pairing;
+        pairStatus.textContent = first ? `${first.name} selected. Choose the second exercise.` : 'Choose the first exercise.';
+    };
+    if (onSelectPair) {
+        const toggle = button('Add as superset', 'training-button', () => {
+            pairing = !pairing;
+            first = null;
+            toggle.setAttribute('aria-pressed', String(pairing));
+            message.hidden = true;
+            updatePairStatus();
+            renderResults();
+        });
+        toggle.setAttribute('aria-pressed', 'false');
+        body.append(toggle, pairStatus);
+    }
     body.append(controls, message, results);
     const renderResults = () => {
         results.replaceChildren();
-        const matches = filterExercises(exercises, filters).filter(item => !excluded.has(item.id));
+        const matches = filterExercises(exercises, filters).filter(item => !excluded.has(item.id) && item.id !== first?.id);
         if (!matches.length) results.append(element('p', 'empty-note', 'No exercises match. Change or reset the filters.'));
         matches.forEach(exercise => {
             const choose = button(exercise.name, 'training-button', async () => {
                 choose.disabled = true;
                 try {
-                    if (await onSelect(exercise) !== false) close();
+                    if (pairing) {
+                        if (!first) {
+                            first = exercise;
+                            updatePairStatus();
+                            renderResults();
+                        } else {
+                            await onSelectPair(first, exercise);
+                            close();
+                        }
+                    } else if (await onSelect(exercise) !== false) close();
                     else {
                         excluded.add(exercise.id);
                         renderResults();

@@ -19,7 +19,7 @@ Active features for Progressive Overload, Ascend, and repository operators. Stat
 | [Account and configuration](account-and-configuration.md) | Active | `/` → Configuration; `/ascend/index.html` → sign-in or Insights profile; `js/supabase-auth.js` |
 | [Training data storage](training-data-storage.md) | Active | `js/storage.js`, `js/supabase-api.js`; Supabase `progressive_overload` schema |
 | [App installation](app-installation.md) | Active | `manifest.json`, `ascend/manifest.json`, `android/`, `.github/workflows/android.yml` |
-| [Local development](local-development.md) | Active | `node server.js`, `dev-start.ps1`, `npm test` |
+| [Local development](local-development.md) | Active | `node server.js`, `dev-start.ps1`, `npm test`, `npm run test:browser`, PR regression workflow |
 | [Branch previews and Pages deployment](branch-previews.md) | Active | `/preview/`, `/preview/<slug>/`; `.github/workflows/pages.yml` |
 | [Data migration](data-migration.md) | Active | `npm run migration:help`; `.github/workflows/sync-github-to-supabase.yml` |
 | [Data backups](data-backups.md) | Active | `npm run migration:backup`; `.github/workflows/backup-supabase-to-github.yml` |

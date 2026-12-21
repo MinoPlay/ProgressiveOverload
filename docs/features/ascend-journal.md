@@ -12,7 +12,7 @@ Browse recorded training, review saved legacy workout days, and load a previous 
 ## Expected Behavior
 
 - Browse Monday-through-Sunday weeks and open day details with each saved set and its supported superset grouping.
-- Load copies the day's layout into Train without copying logged sets or historical identities. Legacy-day review lets the user finalize eligible history for Ascend progression.
+- Load copies the day's layout into the Train timeline without copying logged sets or historical identities. Tap Train again to open the draft editor, or use **Clear workout** to discard the draft without changing history. Legacy-day review lets the user finalize eligible history for Ascend progression.
 
 ## Edge Cases & Constraints
 
@@ -22,4 +22,4 @@ Browse recorded training, review saved legacy workout days, and load a previous 
 ## Verification Recipe
 
 1. Run `npm test -- tests/ascend-journal.test.mjs`.
-2. Using test history, open a day with a superset, load it, and confirm Train shows the layout without completed sets. With a legacy day awaiting review, finalize it and verify its status after reload.
+2. Run `npm run test:browser` to verify Journal Load, editing, and clearing across reloads. In a test account, load a day with a superset and confirm Train shows the pair without completed sets. With a legacy day awaiting review, finalize it and verify its status after reload.

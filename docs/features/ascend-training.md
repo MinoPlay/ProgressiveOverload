@@ -11,8 +11,9 @@ Build a training layout, log sets against prior performance, and review and fini
 
 ## Expected Behavior
 
-- Filter the exercise picker, add singles, and link adjacent singles into superset pairs. Baseline previews use eligible training history without saving a session; start freezes goals for that session.
-- Log sets during training, undo the last logged set when available, and review the session before finishing. Completion makes the session available to history and reports confirmed progression.
+- Filter the exercise picker and add a single exercise or two new exercises as one superset. The layout editor can also link adjacent singles. Baseline previews use eligible training history without saving a session; start freezes goals for that session.
+- Tap Train while its timeline is selected to edit an unstarted draft or an unfinished session. Replacing or removing a draft exercise discards only that exercise's set inputs. **Clear workout** discards the entire unstarted draft without deleting history or an active session.
+- Completed sets stay visible and checked. Deselect the latest eligible checked set to restore its inputs for editing; older completed sets are locked. Completion makes the session available to history and reports confirmed progression.
 - An unfinished session can be resumed or explicitly deleted. A pending operation survives refresh so its result can be recovered or retried.
 
 ## Edge Cases & Constraints
@@ -24,4 +25,4 @@ Build a training layout, log sets against prior performance, and review and fini
 
 1. Run `npm test -- tests/ascend-picker.test.mjs tests/ascend-planner.test.mjs tests/ascend-session.test.mjs tests/ascend-session-controller.test.mjs tests/ascend-workout.test.mjs`.
 2. With the local database setup, run `psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/tests/ascend_baseline_preview.sql -f supabase/tests/ascend_session.sql -f supabase/tests/ascend_set_undo.sql`.
-3. In a test account, choose an exercise with prior sets, preview its goal, then start, log, undo, log again, and finish. Check that the Journal shows the remaining sets and that refreshing does not duplicate them.
+3. Run `npm run test:browser` for the draft, superset, and completion flows. In a test account, preview the goal for an exercise with prior sets, log two sets, reload, deselect the latest, and finish. Check that Journal shows the remaining set once.

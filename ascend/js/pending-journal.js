@@ -2,7 +2,7 @@
 
 /**
  * Open the IndexedDB-backed pending-operation journal.
- * @returns {Promise<{get: Function, put: Function, remove: Function}>}
+ * @returns {Promise<{get: Function, put: Function, putMany: Function, remove: Function}>}
  */
 export async function openPendingJournal() {
     const database = await new Promise((resolve, reject) => {
@@ -17,7 +17,7 @@ export async function openPendingJournal() {
         return new Promise((resolve, reject) => {
             const transaction = database.transaction('operations', mode);
             const request = operation(transaction.objectStore('operations'));
-            transaction.oncomplete = () => resolve(request.result ?? null);
+            transaction.oncomplete = () => resolve(request?.result ?? null);
             transaction.onabort = () => reject(transaction.error || new Error('Pending session storage was aborted.'));
             transaction.onerror = () => reject(transaction.error);
         });
@@ -26,6 +26,9 @@ export async function openPendingJournal() {
     return {
         get: key => run('readonly', store => store.get(key)),
         put: (key, value) => run('readwrite', store => store.put(value, key)),
+        putMany: entries => run('readwrite', store => {
+            for (const [key, value] of entries) store.put(value, key);
+        }),
         remove: key => run('readwrite', store => store.delete(key))
     };
 }

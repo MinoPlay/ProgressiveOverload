@@ -439,6 +439,17 @@ function initializeDataViews() {
 }
 
 function initializeAppControls() {
+    const trainScale = document.getElementById('ascend-train-scale');
+    const savedScale = localStorage.getItem('ascend:train-scale');
+    trainScale.value = Array.from(trainScale.options).some(option => option.value === savedScale) ? savedScale : '100';
+    const applyTrainScale = () => {
+        document.documentElement.style.setProperty('--train-scale', String(Number(trainScale.value) / 100));
+    };
+    applyTrainScale();
+    trainScale.addEventListener('change', () => {
+        localStorage.setItem('ascend:train-scale', trainScale.value);
+        applyTrainScale();
+    });
     const theme = document.getElementById('ascend-theme');
     theme.value = localStorage.getItem('ascend:theme') || 'dark';
     document.documentElement.dataset.ascendTheme = theme.value;

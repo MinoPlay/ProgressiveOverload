@@ -785,6 +785,20 @@ summary { cursor: pointer; min-height: 32px; align-content: center; }
 .progression-caption { margin: 5px 0 0; color: var(--muted); font: 10px Consolas, monospace; }
 .app-preferences { display: grid; gap: 8px; margin-top: 12px; }
 .app-preferences .muted { margin: 0; font-size: 11px; }
+#training-view,
+body:has(#training-view:not([hidden])) > .ascend-dialog {
+    zoom: var(--train-scale, 1);
+}
+body:has(#training-view:not([hidden])) > .ascend-dialog {
+    max-width: calc((100vw - 24px) / var(--train-scale, 1));
+    max-height: calc(88dvh / var(--train-scale, 1));
+}
+#training-view :is(button, input, select, summary),
+body:has(#training-view:not([hidden])) > .ascend-dialog :is(button, input, select, summary) {
+    zoom: .8;
+}
+#training-view .training-set-row { grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr) 35.2px; }
+#training-view .training-set-row.is-bodyweight { grid-template-columns: max-content minmax(0, 1fr) 35.2px; }
 button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 :root[data-ascend-theme="light"] {
     color-scheme: light;

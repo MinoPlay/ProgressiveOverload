@@ -7,6 +7,76 @@ test.beforeEach(async ({ page, backend }) => {
     expect(backend.writes).toEqual([]);
 });
 
+test('Train scale changes content and dialogs without changing other screens', async ({ page }) => {
+    const train = page.getByRole('button', { name: 'Train', exact: true });
+    const insights = page.getByRole('button', { name: 'Insights', exact: true });
+    const add = page.getByRole('button', { name: 'Add exercise', exact: true });
+    const scale = page.getByLabel('Train scale');
+    const navWidth = (await train.boundingBox()).width;
+    const baselineButton = await add.boundingBox();
+    expect(baselineButton.width).toBeCloseTo(35.2, 0);
+    const baselineHeading = await page.locator('#training-view h1').evaluate(node => node.getBoundingClientRect().height);
+
+    await insights.click();
+    await expect(scale).toHaveValue('100');
+    await scale.selectOption('125');
+    await train.click();
+    expect((await train.boundingBox()).width).toBeCloseTo(navWidth, 1);
+    expect((await add.boundingBox()).width).toBeCloseTo(baselineButton.width * 1.25, 0);
+    expect(await page.locator('#training-view h1').evaluate(node => node.getBoundingClientRect().height))
+        .toBeCloseTo(baselineHeading * 1.25, 0);
+    await add.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    expect((await dialog.getByRole('button', { name: 'Close dialog' }).boundingBox()).width)
+        .toBeCloseTo(44 * .8 * 1.25, 0);
+    const bounds = await dialog.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+    await dialog.getByRole('button', { name: 'Dips' }).click();
+    const reps = page.getByRole('spinbutton', { name: 'Dips set 1 reps' });
+    await reps.fill('12');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.reload();
+    await expect(reps).toHaveValue('12');
+    expect((await add.boundingBox()).width).toBeCloseTo(baselineButton.width * 1.25, 0);
+
+    await insights.click();
+    await expect(scale).toHaveValue('125');
+    await scale.selectOption('75');
+    await train.click();
+    expect((await add.boundingBox()).width).toBeCloseTo(baselineButton.width * .75, 0);
+    await insights.click();
+    await scale.selectOption('105');
+    await train.click();
+    expect((await add.boundingBox()).width).toBeCloseTo(baselineButton.width * 1.05, 0);
+    await expect(reps).toHaveValue('12');
+
+    await page.getByRole('button', { name: 'Journal', exact: true }).click();
+    await page.getByRole('button', { name: /: 1 exercises$/ }).click();
+    expect((await page.getByRole('dialog').getByRole('button', { name: 'Close dialog' }).boundingBox()).width)
+        .toBeCloseTo(44, 0);
+    await page.getByRole('dialog').getByRole('button', { name: 'Close dialog' }).click();
+    await page.setViewportSize({ width: 768, height: 900 });
+    await insights.click();
+    await scale.selectOption('125');
+    await train.click();
+    await add.click();
+    const wideDialog = await page.getByRole('dialog').boundingBox();
+    expect(wideDialog.x).toBeGreaterThanOrEqual(0);
+    expect(wideDialog.x + wideDialog.width).toBeLessThanOrEqual(768);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
+});
+
+test('Train scale falls back to 100% for invalid stored values', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('ascend:train-scale', '999'));
+    await page.reload();
+    await page.getByRole('button', { name: 'Insights', exact: true }).click();
+    await expect(page.getByLabel('Train scale')).toHaveValue('100');
+    await page.getByRole('button', { name: 'Train', exact: true }).click();
+    expect((await page.getByRole('button', { name: 'Add exercise', exact: true }).boundingBox()).width).toBeCloseTo(35.2, 0);
+});
+
 test('Journal Load opens the timeline; Train edits or clears its unstarted draft', async ({ page, backend }) => {
     const train = page.getByRole('button', { name: 'Train', exact: true });
     await page.getByRole('button', { name: 'Journal', exact: true }).click();
